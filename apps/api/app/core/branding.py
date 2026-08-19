@@ -1,0 +1,41 @@
+"""Centralized product branding. Rename via environment, not scattered string edits."""
+
+from __future__ import annotations
+
+import os
+
+
+def product_name() -> str:
+    return os.environ.get("PUBLIC_PRODUCT_NAME", "ServiceLine AI")
+
+
+def product_slug() -> str:
+    return os.environ.get("PRODUCT_SLUG", "serviceline-ai")
+
+
+def support_email() -> str:
+    return os.environ.get("PUBLIC_SUPPORT_EMAIL", "support@example.com")
+
+
+def legal_entity() -> str:
+    return os.environ.get(
+        "PUBLIC_LEGAL_ENTITY",
+        "Example Operator LLC (placeholder — replace before launch)",
+    )
+
+
+def tagline() -> str:
+    return os.environ.get(
+        "PUBLIC_TAGLINE",
+        "The AI receptionist built for HVAC service companies.",
+    )
+
+
+def as_dict() -> dict[str, str]:
+    return {
+        "product_name": product_name(),
+        "product_slug": product_slug(),
+        "support_email": support_email(),
+        "legal_entity": legal_entity(),
+        "tagline": tagline(),
+    }

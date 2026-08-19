@@ -1,0 +1,10 @@
+{
+  "summary": "Post-call analysis schema. Do not store recording URLs.",
+  "fields": {
+    "intent": ["repair", "maintenance", "install", "estimate", "cancel", "reschedule", "warranty", "sales", "emergency", "other"],
+    "urgency": ["routine", "urgent", "emergency"],
+    "outcome": ["booked", "callback", "transferred", "info", "abandoned", "spam", "emergency_redirect"],
+    "booked": "boolean, true only if book_appointment status=confirmed",
+    "service_area": "in|out|unknown"
+  }
+}

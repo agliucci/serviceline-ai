@@ -1,0 +1,9 @@
+---
+description: ServiceLine AI engineering standards
+globs: **/*
+alwaysApply: true
+---
+
+# ServiceLine AI
+
+Production multi-tenant HVAC AI receptionist. FastAPI is the data plane. No mocks on production paths. No caller-supplied tenant IDs. No invented provider APIs. Branding is centralized. Demo seed cannot run when `APP_ENV=production`.

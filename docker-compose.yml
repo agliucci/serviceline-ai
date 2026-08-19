@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: serviceline
+      POSTGRES_PASSWORD: serviceline
+      POSTGRES_DB: serviceline
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./supabase/local-auth-shim.sql:/docker-entrypoint-initdb.d/000-auth-shim.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U serviceline"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    profiles: ["full"]
+    env_file: .env
+    environment:
+      PROCESS_ROLE: api
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    profiles: ["full"]
+    env_file: .env
+    environment:
+      PROCESS_ROLE: worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    profiles: ["full"]
+    env_file: .env
+    ports:
+      - "4173:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  redis_data:
