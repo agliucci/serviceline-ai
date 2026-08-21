@@ -91,7 +91,7 @@
 {#if form?.ok}
   <p class="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
     {#if form.status === 'test'}
-      You’re in test mode — ready to try calls before going fully live.
+      Setup finished — your AI receptionist agent is ready. Next: Billing, then attach a phone number.
     {:else}
       Saved. You can leave and come back anytime.
     {/if}
@@ -322,8 +322,9 @@
         </label>
       {:else if stepId === 'phone_number'}
         <p class="text-sm text-slate-600">
-          Finishing setup creates your voice agent automatically. We never buy a phone number unless you ask us to.
-          Optional: enter a number you’ll forward later so it shows on the Agent page.
+          Finishing setup creates your AI voice agent automatically. We do <strong>not</strong> buy a new phone
+          number for you yet — you can forward an existing business line later, or we’ll help attach a number after
+          you subscribe.
         </p>
         <label class="block text-sm font-medium">Existing number to forward later (optional)
           <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="existing_number" value={String(saved.existing_number ?? '')} placeholder="(413) 555-0100" />
@@ -335,7 +336,9 @@
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_pricing" checked={boolVal(saved.check_pricing)} /> Pricing language reviewed</label>
       {:else if stepId === 'activate'}
         <p class="text-sm text-slate-600">
-          This turns on <strong>test mode</strong> for your company so you can try the receptionist before full live launch.
+          Finish setup to create your company’s AI receptionist (cloned from our production template, webhooks on your
+          account). This does not purchase a phone number. After this, subscribe under Billing and attach a number so
+          callers can reach you.
         </p>
         <input type="hidden" name="activate" value="true" />
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_reviewed_emergency" value="true" required /> I reviewed the emergency script</label>

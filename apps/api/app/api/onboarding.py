@@ -57,7 +57,7 @@ STEPS: list[dict[str, str]] = [
     {"id": "subscription", "title": "Subscription"},
     {"id": "phone_number", "title": "Phone number"},
     {"id": "launch_checklist", "title": "Launch checklist"},
-    {"id": "activate", "title": "Activate"},
+    {"id": "activate", "title": "Finish setup"},
 ]
 
 
