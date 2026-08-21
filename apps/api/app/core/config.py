@@ -12,9 +12,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.branding import product_name
 
-# Root .env must win over stale shell exports like SUPABASE_URL=http://localhost:54321
-_REPO_ROOT = Path(__file__).resolve().parents[4]
-load_dotenv(_REPO_ROOT / ".env", override=True)
+# Prefer repo-root .env locally; in Docker the app lives at /app with no parents[4].
+_REPO_ROOT = Path(__file__).resolve().parents[4] if len(Path(__file__).resolve().parents) > 4 else Path("/app")
+for _candidate in (_REPO_ROOT / ".env", Path("/app/.env"), Path.cwd() / ".env"):
+    if _candidate.is_file():
+        load_dotenv(_candidate, override=True)
+        break
 load_dotenv(Path.cwd() / ".env", override=True)
 
 

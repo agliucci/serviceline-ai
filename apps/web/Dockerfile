@@ -1,9 +1,14 @@
 FROM node:22-slim
 WORKDIR /app
-COPY package.json ./
-RUN corepack enable && pnpm install --frozen-lockfile || pnpm install
+
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
 COPY . .
 RUN pnpm build
+
 ENV PORT=3000
 EXPOSE 3000
 CMD ["node", "build/index.js"]
