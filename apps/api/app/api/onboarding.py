@@ -188,6 +188,29 @@ async def _billing_status(db: AsyncSession, organization_id: UUID) -> str:
 async def _onboarding_payload(db: AsyncSession, org: Organization, principal: Principal) -> dict:
     billing_status = await _billing_status(db, org.id)
     serviceline = await find_serviceline_number(db, org.id)
+    # Recover stuck trials: re-queue number purchase when billing is live but no number yet.
+    if billing_status in LIVE_OK and serviceline is None and not is_onboarding_complete(org):
+        from app.db.models import OutboxEvent
+        from app.services.voice_provisioning import enqueue_serviceline_number_purchase
+
+        pending = await db.scalar(
+            select(OutboxEvent)
+            .where(
+                OutboxEvent.organization_id == org.id,
+                OutboxEvent.topic == "retell.provision_phone",
+                OutboxEvent.status.in_(["pending", "processing"]),
+            )
+            .limit(1)
+        )
+        if pending is None:
+            enqueue_serviceline_number_purchase(db, organization_id=org.id)
+            await db.commit()
+            try:
+                from app.tasks.broker import drain_outbox
+
+                drain_outbox.send()
+            except Exception:
+                pass
     connection = dict((org.onboarding_state or {}).get("number_connection") or {})
     plan = (
         ((org.onboarding_state or {}).get("plan") or {}).get("planned_plan")

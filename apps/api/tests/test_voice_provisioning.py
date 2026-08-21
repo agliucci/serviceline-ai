@@ -72,7 +72,11 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
     class FakeAgent:
         def retrieve(self, _id: str):
             return SimpleNamespace(
-                response_engine={"type": "conversation-flow", "conversation_flow_id": "flow_1"},
+                response_engine={
+                    "type": "conversation-flow",
+                    "conversation_flow_id": "flow_1",
+                    "version": 2,
+                },
                 voice_id="retell-Cimo",
                 language="en-US",
                 post_call_analysis_data=[{"name": "intent", "type": "string"}],
@@ -81,7 +85,11 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
 
         def create(self, **kwargs):
             assert kwargs["webhook_url"] == "https://api.example.test/api/v1/webhooks/retell"
-            assert kwargs["response_engine"]["conversation_flow_id"] == "flow_1"
+            assert kwargs["response_engine"] == {
+                "type": "conversation-flow",
+                "conversation_flow_id": "flow_1",
+            }
+            assert "version" not in kwargs["response_engine"]
             return SimpleNamespace(agent_id="agent_cloned_123")
 
     monkeypatch.setattr(
@@ -108,6 +116,14 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
         assert agent is not None
         assert agent.status == "test"
         assert agent.provider_agent_id == "agent_cloned_123"
+
+
+def test_scrub_response_engine_strips_version() -> None:
+    from app.services.voice_provisioning import _scrub_response_engine
+
+    assert _scrub_response_engine(
+        {"type": "conversation-flow", "conversation_flow_id": "flow_x", "version": 3}
+    ) == {"type": "conversation-flow", "conversation_flow_id": "flow_x"}
 
 
 @pytest.mark.asyncio

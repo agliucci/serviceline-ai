@@ -107,6 +107,29 @@ def _scrub_analysis_fields(fields: list[Any] | None) -> list[dict[str, Any]] | N
     return cleaned or None
 
 
+def _scrub_response_engine(engine_payload: dict[str, Any]) -> dict[str, Any]:
+    """Strip version pins — Retell rejects version > 0 when creating a new agent."""
+    engine_type = str(engine_payload.get("type") or "")
+    if engine_type == "conversation-flow":
+        flow_id = engine_payload.get("conversation_flow_id")
+        if not flow_id:
+            raise RuntimeError("Template conversation-flow engine missing conversation_flow_id")
+        return {"type": "conversation-flow", "conversation_flow_id": flow_id}
+    if engine_type == "retell-llm":
+        llm_id = engine_payload.get("llm_id")
+        if not llm_id:
+            raise RuntimeError("Template retell-llm engine missing llm_id")
+        return {"type": "retell-llm", "llm_id": llm_id}
+    if engine_type == "custom-llm":
+        # Pass through without version fields
+        cleaned = {k: v for k, v in engine_payload.items() if v is not None and k != "version"}
+        return cleaned
+    cleaned = {k: v for k, v in engine_payload.items() if v is not None and k != "version"}
+    if not cleaned.get("type"):
+        raise RuntimeError(f"Unsupported response_engine type: {engine_type or 'missing'}")
+    return cleaned
+
+
 def _clone_agent_from_template(
     *, org_name: str, template_agent_id: str, webhook_url: str
 ) -> dict[str, str]:
@@ -120,6 +143,7 @@ def _clone_agent_from_template(
     else:
         raise RuntimeError("Template agent has no response_engine")
 
+    engine_payload = _scrub_response_engine(engine_payload)
     voice_id = getattr(template, "voice_id", None) or "retell-Cimo"
     analysis = _scrub_analysis_fields(getattr(template, "post_call_analysis_data", None))
     create_kwargs: dict[str, Any] = {
