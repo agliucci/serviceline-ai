@@ -24,55 +24,62 @@
 </script>
 
 {#if firstRun}
-  <div class="min-h-screen bg-[var(--bg,#f8fafc)]">
-    <header
-      class="border-b border-[var(--line)] bg-white px-4 py-4 md:px-6"
-    >
+  <div class="min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
+    <header class="border-b border-[var(--border)] bg-[var(--bg-elevated)]/80 px-4 py-4 backdrop-blur md:px-6">
       <div class="mx-auto flex max-w-3xl items-center justify-between gap-4">
         <div>
           <p class="text-lg font-semibold tracking-tight">{branding.productName}</p>
-          <p class="text-xs text-slate-500">First-run setup</p>
+          <p class="text-xs text-[var(--text-muted)]">First-run setup</p>
         </div>
-        <div class="flex items-center gap-3 text-sm text-slate-600">
+        <div class="flex items-center gap-3 text-sm text-[var(--text-muted)]">
           {#if data.userEmail}
             <span class="hidden sm:inline">{data.userEmail}</span>
           {/if}
-          <a class="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50" href="/signout"
-            >Log out</a
-          >
+          <a class="btn btn-secondary !px-3 !py-1.5 !text-sm" href="/signout">Log out</a>
         </div>
       </div>
     </header>
     <main class="mx-auto max-w-3xl px-4 py-8 md:px-6">
       {#if data.apiError}
-        <p class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{data.apiError}</p>
+        <p
+          class="mb-4 rounded-xl border border-[rgba(255,114,114,0.35)] bg-[rgba(255,114,114,0.08)] p-3 text-sm text-[var(--critical)]"
+        >
+          {data.apiError}
+        </p>
       {/if}
       {@render children()}
     </main>
   </div>
 {:else}
-  <div class="app-shell">
+  <div class="app-shell min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
     <div class="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-[15rem_1fr] md:px-6">
-      <nav class="h-fit rounded-2xl border border-[var(--line)] bg-white p-4 shadow-sm" aria-label="Dashboard">
+      <nav
+        class="h-fit rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+        aria-label="Dashboard"
+      >
         <p class="text-base font-semibold tracking-tight">{branding.productName}</p>
         {#if data.organization}
-          <p class="mt-1 text-xs font-medium text-slate-700">{data.organization.name}</p>
-          <p class="mt-1 text-xs text-slate-500">
-            Status: <span class="font-semibold text-teal-800">{data.organization.status}</span>
+          <p class="mt-1 text-xs font-medium text-[var(--text-muted)]">{data.organization.name}</p>
+          <p class="mt-1 text-xs text-[var(--text-muted)]">
+            Status: <span class="font-semibold text-[var(--green)]">{data.organization.status}</span>
           </p>
         {:else if data.userEmail}
-          <p class="mt-1 text-xs text-slate-500">{data.userEmail}</p>
+          <p class="mt-1 text-xs text-[var(--text-muted)]">{data.userEmail}</p>
         {/if}
         {#if data.apiError}
-          <p class="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-800">{data.apiError}</p>
+          <p
+            class="mt-3 rounded-lg border border-[rgba(255,114,114,0.35)] bg-[rgba(255,114,114,0.08)] p-2 text-xs text-[var(--critical)]"
+          >
+            {data.apiError}
+          </p>
         {/if}
         <ul class="mt-5 space-y-1 text-sm">
           {#each links as [label, href]}
             <li>
               <a
                 class="block rounded-lg px-2 py-1.5 {isActive(href, $page.url.pathname)
-                  ? 'bg-teal-50 font-semibold text-teal-900'
-                  : 'text-slate-700 hover:bg-slate-50'}"
+                  ? 'bg-[rgba(76,167,255,0.14)] font-semibold text-[var(--text)]'
+                  : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text)]'}"
                 {href}>{label}</a
               >
             </li>
