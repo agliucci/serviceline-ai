@@ -10,9 +10,9 @@
 
 ## Stripe live (configured)
 
-- Base: `$149.99/mo` → `STRIPE_PRICE_BASE_MONTHLY`
-- Pro: `$299.99/mo` → `STRIPE_PRICE_PRO_MONTHLY` (`price_1U70mBQpHmQ2mZiOuk4GBrdo`)
-- Trial: `STRIPE_TRIAL_PERIOD_DAYS=30` (first month free via Checkout)
+- Base: `$149.99/mo` → `STRIPE_PRICE_BASE_MONTHLY` (`price_1U70UDQpHmQ2mZiOwLq6hKeV`)
+- Pro: `$299.99/mo` → `STRIPE_PRICE_PRO_MONTHLY` (`price_1U7121QpHmQ2mZiOzjQCM9uF`)
+- Trial: `STRIPE_TRIAL_PERIOD_DAYS=30` on Checkout (first month free)
 - Meter: `billable_voice_seconds`
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
 - Live secret + publishable keys set on Railway api/worker (not in git)
