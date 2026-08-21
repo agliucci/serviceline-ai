@@ -1,6 +1,4 @@
-const rawSupport = import.meta.env.PUBLIC_SUPPORT_EMAIL ?? '';
-const rawLegal = import.meta.env.PUBLIC_LEGAL_ENTITY ?? '';
-const rawBooking = import.meta.env.PUBLIC_BOOKING_URL ?? '';
+import { env } from '$env/dynamic/public';
 
 function isPlaceholder(value: string) {
   const v = value.toLowerCase();
@@ -16,14 +14,34 @@ function isHttpUrl(value: string) {
   }
 }
 
+function readPublic(name: keyof typeof env, fallback = ''): string {
+  const value = env[name];
+  return typeof value === 'string' ? value : fallback;
+}
+
+/** Runtime public config — use getters so Railway PUBLIC_* vars apply without rebuild bake-in. */
 export const branding = {
-  productName: import.meta.env.PUBLIC_PRODUCT_NAME ?? 'ServiceLine AI',
-  tagline:
-    import.meta.env.PUBLIC_TAGLINE ??
-    'The AI receptionist built for HVAC service companies.',
+  get productName() {
+    return readPublic('PUBLIC_PRODUCT_NAME', 'ServiceLine AI') || 'ServiceLine AI';
+  },
+  get tagline() {
+    return (
+      readPublic('PUBLIC_TAGLINE') ||
+      'The AI receptionist built for HVAC service companies.'
+    );
+  },
   /** Empty when unset or still a launch placeholder — do not render on public pages. */
-  supportEmail: isPlaceholder(rawSupport) ? '' : rawSupport,
-  legalEntity: isPlaceholder(rawLegal) ? 'ServiceLine AI' : rawLegal,
+  get supportEmail() {
+    const raw = readPublic('PUBLIC_SUPPORT_EMAIL');
+    return isPlaceholder(raw) ? '' : raw;
+  },
+  get legalEntity() {
+    const raw = readPublic('PUBLIC_LEGAL_ENTITY');
+    return isPlaceholder(raw) ? 'ServiceLine AI' : raw;
+  },
   /** Sales / founder walkthrough calendar. Empty until PUBLIC_BOOKING_URL is set. */
-  bookingUrl: isHttpUrl(rawBooking.trim()) ? rawBooking.trim() : ''
+  get bookingUrl() {
+    const raw = readPublic('PUBLIC_BOOKING_URL').trim();
+    return isHttpUrl(raw) ? raw : '';
+  }
 };

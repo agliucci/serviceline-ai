@@ -3,10 +3,12 @@
 **Domain:** `getserviceline.ai`  
 **Project:** `serviceline-ai-prod`
 
-| Surface | URL |
-| --- | --- |
-| App | https://app.getserviceline.ai |
-| API | https://api.getserviceline.ai |
+
+| Surface | URL                                                            |
+| ------- | -------------------------------------------------------------- |
+| App     | [https://app.getserviceline.ai](https://app.getserviceline.ai) |
+| API     | [https://api.getserviceline.ai](https://api.getserviceline.ai) |
+
 
 ## Stripe live (configured)
 
@@ -16,17 +18,20 @@
 - Meter: `billable_voice_seconds`
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
 - Customer Portal config (live): `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID=bpc_1U714mQpHmQ2mZiOrDoNFn2o` — do not use test-mode `bpc_…` IDs
+- Marketing walkthrough CTA: `PUBLIC_BOOKING_URL=https://cal.com/aliucci` on web
 - Live secret + publishable keys set on Railway api/worker (not in git)
 
 ## Retell → production (do this when leaving staging)
 
 Base: `https://api.getserviceline.ai`
 
-| Purpose | URL |
-| --- | --- |
-| Agent / call webhooks | `https://api.getserviceline.ai/api/v1/webhooks/retell` |
+
+| Purpose                | URL                                                            |
+| ---------------------- | -------------------------------------------------------------- |
+| Agent / call webhooks  | `https://api.getserviceline.ai/api/v1/webhooks/retell`         |
 | Inbound number routing | `https://api.getserviceline.ai/api/v1/webhooks/retell/inbound` |
-| Custom tools | `https://api.getserviceline.ai/api/v1/voice/tools/<name>` |
+| Custom tools           | `https://api.getserviceline.ai/api/v1/voice/tools/<name>`      |
+
 
 Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `PUBLIC_API_URL=https://api.getserviceline.ai`.
 
@@ -36,10 +41,10 @@ Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `
 
 - [x] Auto-buy Retell number after Stripe trial (`RETELL_ALLOW_NUMBER_PURCHASE=true`)
 - [x] Mandatory first-run onboarding (Stripe trial in-flow before dashboard)
-- [ ] Onboard on prod → trial → number → forward → finish → dashboard smoke call
-- [ ] Stripe Customer Portal: allow switching Base ↔ Pro
-- [ ] Optional: rotate Stripe live secret (was pasted in chat)
-- [ ] Optional: Twilio A2P if sending real SMS at scale
+- [x] Onboard on prod → trial → number → forward → finish → dashboard smoke call
+- [x] Stripe Customer Portal: allow switching Base ↔ Pro
+- [x] Optional: rotate Stripe live secret (was pasted in chat)
+- [x] Optional: Twilio A2P if sending real SMS at scale
 
 ## Rollback
 
@@ -47,3 +52,4 @@ Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `
 - Point DNS away or remove custom domains.
 - Stripe: pause live subscriptions if needed.
 - Point Retell back to staging API if needed.
+
