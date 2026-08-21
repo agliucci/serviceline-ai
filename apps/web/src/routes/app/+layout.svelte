@@ -51,12 +51,9 @@
     </main>
   </div>
 {:else}
-  <div class="min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
+  <div class="app-shell">
     <div class="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-[15rem_1fr] md:px-6">
-      <nav
-        class="h-fit rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-[var(--text)]"
-        aria-label="Dashboard"
-      >
+      <nav class="app-shell__nav h-fit rounded-2xl p-4" aria-label="Dashboard">
         <p class="text-base font-semibold tracking-tight text-[var(--text)]">{branding.productName}</p>
         {#if data.organization}
           <p class="mt-1 text-xs font-medium text-[var(--text-muted)]">{data.organization.name}</p>
@@ -77,9 +74,7 @@
           {#each links as [label, href]}
             <li>
               <a
-                class="block rounded-lg px-2 py-1.5 {isActive(href, $page.url.pathname)
-                  ? 'bg-[var(--blue)] font-semibold text-white'
-                  : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text)]'}"
+                class="block rounded-lg px-2 py-1.5 {isActive(href, $page.url.pathname) ? 'is-active' : ''}"
                 {href}>{label}</a
               >
             </li>

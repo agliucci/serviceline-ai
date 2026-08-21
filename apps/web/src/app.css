@@ -245,3 +245,36 @@ a {
     scroll-behavior: auto;
   }
 }
+
+/* Authenticated app workspace — light content area, dark brand sidebar */
+.app-shell {
+  --ink: #071019;
+  --paper: #f3f6f8;
+  --line: #d7e0e8;
+  --signal: #0f766e;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  font-family: var(--font-sans);
+}
+
+.app-shell__nav {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+.app-shell__nav a {
+  color: var(--text-muted);
+}
+
+.app-shell__nav a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.app-shell__nav a.is-active {
+  background: var(--blue);
+  color: #fff;
+  font-weight: 600;
+}
