@@ -193,7 +193,7 @@
       <button
         type="submit"
         class="rounded-full px-3 py-1.5 text-xs font-medium {s.number === currentStep
-          ? 'bg-[var(--blue)] text-[#061018]'
+          ? 'bg-[var(--blue)] text-white'
           : s.number < currentStep
             ? 'bg-[rgba(76,167,255,0.14)] text-[var(--text)]'
             : 'bg-white/5 text-[var(--text-muted)]'}"

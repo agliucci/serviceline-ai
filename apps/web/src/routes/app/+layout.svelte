@@ -78,7 +78,7 @@
             <li>
               <a
                 class="block rounded-lg px-2 py-1.5 {isActive(href, $page.url.pathname)
-                  ? 'bg-[rgba(76,167,255,0.14)] font-semibold text-[var(--text)]'
+                  ? 'bg-[var(--blue)] font-semibold text-white'
                   : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text)]'}"
                 {href}>{label}</a
               >
