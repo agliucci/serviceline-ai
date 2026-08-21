@@ -59,7 +59,7 @@
         <li>Priority support</li>
       </ul>
       <div class="mt-10">
-        <a href="/signup" class="btn btn-secondary">Get started on Pro</a>
+        <a href="/signup" class="btn btn-primary">Get started on Pro</a>
       </div>
     </div>
   </div>
