@@ -1,9 +1,9 @@
 [build]
-builder = "DOCKERFILE"
-dockerfilePath = "Dockerfile"
+builder = "RAILPACK"
+buildCommand = "pnpm install --frozen-lockfile && pnpm build"
 
 [deploy]
-healthcheckPath = "/"
-healthcheckTimeout = 60
-restartPolicyType = "ON_FAILURE"
 startCommand = "node build/index.js"
+healthcheckPath = "/"
+healthcheckTimeout = 90
+restartPolicyType = "ON_FAILURE"
