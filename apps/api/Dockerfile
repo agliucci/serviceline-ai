@@ -6,12 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+  && rm -rf /var/lib/apt/lists/*
 
+# Hatchling needs the package sources at install time.
 COPY pyproject.toml ./
+COPY app ./app
 RUN pip install --no-cache-dir .
 
-COPY app ./app
 COPY alembic.ini ./
 COPY alembic ./alembic
 
