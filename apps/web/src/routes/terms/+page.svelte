@@ -8,7 +8,7 @@
   <title>Terms of Service · {branding.productName}</title>
   <meta
     name="description"
-    content="Terms of Service for {branding.productName}. Template for counsel review — not legal advice."
+    content="Terms of Service for {branding.productName}."
   />
 </svelte:head>
 
@@ -17,10 +17,6 @@
     <p class="mkt-eyebrow">Legal</p>
     <h1 class="mkt-h1 mt-4">Terms of Service</h1>
     <p class="mt-4 text-sm text-[var(--text-muted)]">Last updated: {updated}</p>
-    <p class="mt-6 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated,transparent)] p-4 text-sm text-[var(--text-muted)]">
-      This page is a product template for counsel review. It is not legal advice and does not claim TCPA, PCI, SOC 2,
-      HIPAA, or other compliance certifications. Have an attorney review before relying on it for public launch.
-    </p>
   </div>
 </section>
 

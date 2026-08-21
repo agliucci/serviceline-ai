@@ -8,7 +8,7 @@
   <title>Privacy Policy · {branding.productName}</title>
   <meta
     name="description"
-    content="Privacy Policy for {branding.productName}. Template for counsel review — not legal advice."
+    content="Privacy Policy for {branding.productName}."
   />
 </svelte:head>
 
@@ -17,11 +17,6 @@
     <p class="mkt-eyebrow">Legal</p>
     <h1 class="mkt-h1 mt-4">Privacy Policy</h1>
     <p class="mt-4 text-sm text-[var(--text-muted)]">Last updated: {updated}</p>
-    <p class="mt-6 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated,transparent)] p-4 text-sm text-[var(--text-muted)]">
-      This page is a product template for counsel review. It describes intended practices for {branding.productName}.
-      It is not legal advice and does not claim GDPR, CCPA, HIPAA, or other certification. Have an attorney review
-      before public launch.
-    </p>
   </div>
 </section>
 
@@ -148,8 +143,7 @@
     <div>
       <h2 class="text-xl font-semibold tracking-tight text-[var(--text)]">10. International transfers</h2>
       <p class="mt-3">
-        We and our providers may process data in the United States and other countries. If you need specific transfer
-        mechanisms for your jurisdiction, discuss them with counsel before launch.
+        We and our providers may process data in the United States and other countries where those providers operate.
       </p>
     </div>
 

@@ -17,30 +17,31 @@
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
 - Live secret + publishable keys set on Railway api/worker (not in git)
 
-## Porkbun DNS
+## Retell → production (do this when leaving staging)
 
-| Type | Host | Value |
-| --- | --- | --- |
-| CNAME | `app` | `wdrkvsku.up.railway.app` |
-| CNAME | `api` | `h99ewqma.up.railway.app` |
-| TXT | `_railway-verify.app` | `railway-verify=09fbb1d061cc9b7e42ad86352156eda290b8f5d17c415b68abb929c58e6ffa3e` |
-| TXT | `_railway-verify.api` | `railway-verify=52a2df512edc48ed76c03575f32a3802564edd1bf45b011b8f584b7b80edae06` |
+Base: `https://api.getserviceline.ai`
 
-## Still needed from you
+| Purpose | URL |
+| --- | --- |
+| Agent / call webhooks | `https://api.getserviceline.ai/api/v1/webhooks/retell` |
+| Inbound number routing | `https://api.getserviceline.ai/api/v1/webhooks/retell/inbound` |
+| Custom tools | `https://api.getserviceline.ai/api/v1/voice/tools/<name>` |
 
-- [ ] Rotate Stripe live secret (it was pasted in chat) after cutover if desired
-- [ ] Point Retell at prod API only when ready to leave staging
-- [ ] Customer Portal: allow switching between Base and Pro prices
+Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `PUBLIC_API_URL=https://api.getserviceline.ai`.
 
-## Smoke after DNS is green
+**Important:** The staging phone `(413) 423-0389` / agent currently mapped to staging DB. Either provision a **new** prod agent/number for your prod org, or deliberately remapped after you onboard on prod — do not leave one number pointing at staging while expecting prod dashboard data.
 
-1. Open https://app.getserviceline.ai → sign in / onboard  
-2. Billing → choose Base or Pro → Subscribe (live card — trial then charge)  
-3. Connect Jobber  
-4. Point Retell → one test call  
+## Still open
+
+- [ ] Point Retell webhooks + tool URLs at prod API (above)
+- [ ] Onboard on prod → Billing Subscribe → Jobber connect → one live test call
+- [ ] Stripe Customer Portal: allow switching Base ↔ Pro
+- [ ] Optional: rotate Stripe live secret (was pasted in chat)
+- [ ] Optional: Twilio A2P if sending real SMS at scale
 
 ## Rollback
 
 - Redeploy previous Railway deployment.
 - Point DNS away or remove custom domains.
 - Stripe: pause live subscriptions if needed.
+- Point Retell back to staging API if needed.
