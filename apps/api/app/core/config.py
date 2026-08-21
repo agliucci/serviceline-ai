@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_api_version: str = "2025-10-29.clover"
     stripe_price_base_monthly: str = ""
+    stripe_price_pro_monthly: str = ""
     stripe_meter_event_name: str = "billable_voice_seconds"
     stripe_customer_portal_configuration_id: str = ""
     stripe_billing_grace_days: int = 3

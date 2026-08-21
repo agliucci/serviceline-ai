@@ -25,12 +25,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-  checkout: async ({ locals }) => {
+  checkout: async ({ locals, request }) => {
     if (!locals.session?.access_token) {
       return fail(401, { message: 'Sign in again.' });
     }
+    const formData = await request.formData();
+    const plan = String(formData.get('plan') || 'base');
     const res = await apiFetch('/api/v1/billing/checkout', locals.session.access_token, {
-      method: 'POST'
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {

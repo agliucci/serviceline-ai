@@ -10,7 +10,9 @@
 
 ## Stripe live (configured)
 
-- Product: ServiceLine AI Base (`$99/mo` price `price_1U70UD…`)
+- Base: `$149.99/mo` → `STRIPE_PRICE_BASE_MONTHLY`
+- Pro: `$299.99/mo` → `STRIPE_PRICE_PRO_MONTHLY` (`price_1U70mBQpHmQ2mZiOuk4GBrdo`)
+- Trial: `STRIPE_TRIAL_PERIOD_DAYS=30` (first month free via Checkout)
 - Meter: `billable_voice_seconds`
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
 - Live secret + publishable keys set on Railway api/worker (not in git)
@@ -26,16 +28,14 @@
 
 ## Still needed from you
 
-- [ ] DNS records above in Porkbun (then wait for TLS)
-- [ ] Supabase Auth Site URL = `https://app.getserviceline.ai` + redirect `https://app.getserviceline.ai/**`
-- [ ] Jobber Developer app redirect URI += `https://api.getserviceline.ai/api/v1/integrations/jobber/callback`
 - [ ] Rotate Stripe live secret (it was pasted in chat) after cutover if desired
 - [ ] Point Retell at prod API only when ready to leave staging
+- [ ] Customer Portal: allow switching between Base and Pro prices
 
 ## Smoke after DNS is green
 
 1. Open https://app.getserviceline.ai → sign in / onboard  
-2. Billing → Subscribe (live card — real charge at $99)  
+2. Billing → choose Base or Pro → Subscribe (live card — trial then charge)  
 3. Connect Jobber  
 4. Point Retell → one test call  
 

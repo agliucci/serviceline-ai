@@ -315,8 +315,8 @@
         </p>
         <label class="block text-sm font-medium">Planned plan
           <select class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="planned_plan">
-            {#each [['starter','Starter'],['growth','Growth'],['pro','Pro']] as [plan, label]}
-              <option value={plan} selected={plan === (saved.planned_plan ?? 'starter')}>{label}</option>
+            {#each [['base','Base — $149.99/mo'],['pro','Pro — $299.99/mo']] as [plan, label]}
+              <option value={plan} selected={plan === (saved.planned_plan ?? 'base')}>{label}</option>
             {/each}
           </select>
         </label>

@@ -27,6 +27,23 @@ def stripe_configured(settings: Settings | None = None) -> bool:
     return bool((settings.stripe_secret_key or "").strip() and (settings.stripe_price_base_monthly or "").strip())
 
 
+def resolve_price_id(plan: str | None = None, settings: Settings | None = None) -> tuple[str, str]:
+    """Return (normalized_plan, stripe_price_id). plan is base|pro; default base."""
+    settings = settings or get_settings()
+    key = (plan or "base").strip().lower()
+    if key in ("", "base", "starter"):
+        price_id = (settings.stripe_price_base_monthly or "").strip()
+        if not price_id:
+            raise StripeNotConfigured("STRIPE_PRICE_BASE_MONTHLY is not set")
+        return "base", price_id
+    if key == "pro":
+        price_id = (settings.stripe_price_pro_monthly or "").strip()
+        if not price_id:
+            raise StripeNotConfigured("STRIPE_PRICE_PRO_MONTHLY is not set")
+        return "pro", price_id
+    raise StripeNotConfigured(f"Unknown plan: {plan}")
+
+
 def create_checkout_session(
     *,
     organization_id: str,
@@ -34,12 +51,11 @@ def create_checkout_session(
     stripe_customer_id: str | None,
     success_url: str,
     cancel_url: str,
+    plan: str | None = None,
     settings: Settings | None = None,
 ) -> stripe.checkout.Session:
     settings = _configure(settings)
-    price_id = (settings.stripe_price_base_monthly or "").strip()
-    if not price_id:
-        raise StripeNotConfigured("STRIPE_PRICE_BASE_MONTHLY is not set")
+    plan_key, price_id = resolve_price_id(plan, settings)
 
     params: dict[str, Any] = {
         "mode": "subscription",
@@ -47,8 +63,10 @@ def create_checkout_session(
         "success_url": success_url,
         "cancel_url": cancel_url,
         "client_reference_id": organization_id,
-        "metadata": {"organization_id": organization_id},
-        "subscription_data": {"metadata": {"organization_id": organization_id}},
+        "metadata": {"organization_id": organization_id, "plan": plan_key},
+        "subscription_data": {
+            "metadata": {"organization_id": organization_id, "plan": plan_key}
+        },
         "allow_promotion_codes": True,
     }
     trial_days = int(getattr(settings, "stripe_trial_period_days", 0) or 0)

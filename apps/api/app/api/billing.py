@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,10 @@ from app.db.session import get_db
 from app.integrations.stripe import client as stripe_client
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
+
+
+class CheckoutBody(BaseModel):
+    plan: str = Field(default="base", description="base or pro")
 
 
 def _owner_org_id(principal: Principal) -> UUID:
@@ -60,11 +65,24 @@ async def billing_status(
         "current_period_start": row.current_period_start.isoformat() if row.current_period_start else None,
         "current_period_end": row.current_period_end.isoformat() if row.current_period_end else None,
         "has_customer": bool(row.stripe_customer_id),
+        "plans": {
+            "base": {
+                "available": bool((settings.stripe_price_base_monthly or "").strip()),
+                "label": "Base",
+                "amount_display": "$149.99",
+            },
+            "pro": {
+                "available": bool((settings.stripe_price_pro_monthly or "").strip()),
+                "label": "Pro",
+                "amount_display": "$299.99",
+            },
+        },
     }
 
 
 @router.post("/checkout")
 async def start_checkout(
+    body: CheckoutBody | None = None,
     principal: Principal = Depends(get_principal),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -74,6 +92,7 @@ async def start_checkout(
         raise HTTPException(status_code=503, detail="Stripe is not configured")
     row = await _billing_row(db, org_id)
     web = settings.public_web_url.rstrip("/")
+    plan = (body.plan if body else "base") or "base"
     try:
         session = stripe_client.create_checkout_session(
             organization_id=str(org_id),
@@ -81,6 +100,7 @@ async def start_checkout(
             stripe_customer_id=row.stripe_customer_id,
             success_url=f"{web}/app/billing?checkout=success",
             cancel_url=f"{web}/app/billing?checkout=cancel",
+            plan=plan,
             settings=settings,
         )
     except stripe_client.StripeNotConfigured as exc:

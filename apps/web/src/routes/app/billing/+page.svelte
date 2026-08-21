@@ -50,18 +50,52 @@
     </div>
   </dl>
 
+  {#if billing.configured && billing.status !== 'active' && billing.status !== 'trialing'}
+    <div class="mt-8 grid max-w-2xl gap-4 sm:grid-cols-2">
+      {#if billing.plans?.base?.available}
+        <form
+          method="post"
+          action="?/checkout"
+          use:enhance
+          class="rounded-lg border border-slate-200 p-4"
+        >
+          <input type="hidden" name="plan" value="base" />
+          <p class="text-sm font-semibold text-slate-900">Base</p>
+          <p class="mt-1 text-2xl font-bold tracking-tight">{billing.plans.base.amount_display}<span
+              class="text-sm font-medium text-slate-500">/mo</span
+            ></p>
+          <p class="mt-2 text-xs text-slate-600">First month free</p>
+          <button class="mt-4 w-full rounded bg-teal-800 px-4 py-2 text-sm text-white" type="submit">
+            Subscribe to Base
+          </button>
+        </form>
+      {/if}
+      {#if billing.plans?.pro?.available}
+        <form
+          method="post"
+          action="?/checkout"
+          use:enhance
+          class="rounded-lg border border-slate-200 p-4"
+        >
+          <input type="hidden" name="plan" value="pro" />
+          <p class="text-sm font-semibold text-slate-900">Pro</p>
+          <p class="mt-1 text-2xl font-bold tracking-tight">{billing.plans.pro.amount_display}<span
+              class="text-sm font-medium text-slate-500">/mo</span
+            ></p>
+          <p class="mt-2 text-xs text-slate-600">More volume · priority support</p>
+          <button class="mt-4 w-full rounded bg-teal-800 px-4 py-2 text-sm text-white" type="submit">
+            Subscribe to Pro
+          </button>
+        </form>
+      {/if}
+    </div>
+  {/if}
+
   <div class="mt-6 flex flex-wrap gap-3">
-    {#if billing.configured && billing.status !== 'active' && billing.status !== 'trialing'}
-      <form method="post" action="?/checkout" use:enhance>
-        <button class="rounded bg-teal-800 px-4 py-2 text-sm text-white" type="submit">
-          Subscribe with Stripe
-        </button>
-      </form>
-    {/if}
     {#if billing.configured && (billing.status === 'active' || billing.status === 'trialing')}
-      <form method="post" action="?/checkout" use:enhance>
+      <form method="post" action="?/portal" use:enhance>
         <button class="rounded border border-teal-800 px-4 py-2 text-sm text-teal-900" type="submit">
-          Update payment method
+          Manage subscription
         </button>
       </form>
     {/if}

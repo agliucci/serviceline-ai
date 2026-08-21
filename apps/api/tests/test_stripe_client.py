@@ -37,6 +37,8 @@ def test_create_checkout_requires_price(monkeypatch: pytest.MonkeyPatch) -> None
             stripe_secret_key="sk_test_x",
             stripe_api_version="2025-10-29.clover",
             stripe_price_base_monthly="",
+            stripe_price_pro_monthly="",
+            stripe_trial_period_days=0,
         ),
     )
     with pytest.raises(StripeNotConfigured):
@@ -47,3 +49,19 @@ def test_create_checkout_requires_price(monkeypatch: pytest.MonkeyPatch) -> None
             success_url="https://example.com/ok",
             cancel_url="https://example.com/cancel",
         )
+
+
+def test_resolve_price_id_pro(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.integrations.stripe import client as stripe_client
+
+    monkeypatch.setattr(
+        stripe_client,
+        "get_settings",
+        lambda: MagicMock(
+            stripe_price_base_monthly="price_base",
+            stripe_price_pro_monthly="price_pro",
+        ),
+    )
+    plan, price = stripe_client.resolve_price_id("pro")
+    assert plan == "pro"
+    assert price == "price_pro"
