@@ -17,6 +17,7 @@ from app.db.models import (
     AuditLog,
     BusinessProfile,
     Organization,
+    OrganizationInvitation,
     OrganizationMembership,
 )
 from app.db.session import get_db
@@ -305,7 +306,70 @@ async def bootstrap_org(
     db: AsyncSession = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> dict:
-    """Create a starter organization for a signed-in user with no memberships."""
+    """Create a starter organization for a signed-in user with no memberships.
+
+    Pending team invites for this email are accepted first so invitees never
+    accidentally get a second company (and already-broken accounts recover).
+    """
+    await ensure_auth_user(db, principal.user_id, principal.email)
+
+    if principal.email:
+        invitation = await db.scalar(
+            select(OrganizationInvitation)
+            .where(
+                OrganizationInvitation.email == principal.email.lower().strip(),
+                OrganizationInvitation.accepted_at.is_(None),
+                OrganizationInvitation.revoked_at.is_(None),
+                OrganizationInvitation.expires_at > datetime.now(UTC),
+            )
+            .order_by(OrganizationInvitation.created_at.desc())
+            .limit(1)
+        )
+        if invitation is not None:
+            already_member = invitation.organization_id in principal.memberships
+            existing = await db.scalar(
+                select(OrganizationMembership).where(
+                    OrganizationMembership.organization_id == invitation.organization_id,
+                    OrganizationMembership.user_id == principal.user_id,
+                )
+            )
+            if existing is None:
+                db.add(
+                    OrganizationMembership(
+                        organization_id=invitation.organization_id,
+                        user_id=principal.user_id,
+                        role=invitation.role,
+                        status="active",
+                    )
+                )
+                already_member = False
+            elif existing.removed_at is not None or existing.status != "active":
+                existing.removed_at = None
+                existing.status = "active"
+                existing.role = invitation.role
+                already_member = False
+            if not already_member or invitation.accepted_at is None:
+                invitation.accepted_at = datetime.now(UTC)
+                invitation.accepted_by = principal.user_id
+                db.add(
+                    AuditLog(
+                        organization_id=invitation.organization_id,
+                        actor_user_id=principal.user_id,
+                        action="invitation.auto_accepted",
+                        target_type="organization_invitation",
+                        target_id=invitation.id,
+                    )
+                )
+                await db.commit()
+            org = await db.get(Organization, invitation.organization_id)
+            return {
+                "organization_id": str(invitation.organization_id),
+                "name": org.name if org else "Organization",
+                "created": False,
+                "joined_via_invite": True,
+                "step": org.onboarding_step if org else 1,
+            }
+
     if principal.memberships:
         org = await _org_for_principal(db, principal)
         return {
@@ -315,7 +379,6 @@ async def bootstrap_org(
             "step": org.onboarding_step,
         }
 
-    await ensure_auth_user(db, principal.user_id, principal.email)
     name = (principal.email.split("@")[0] if principal.email else "My HVAC Company").replace(".", " ")
     name = name.title() + " HVAC" if "hvac" not in name.lower() else name.title()
     slug_base = "".join(ch.lower() if ch.isalnum() else "-" for ch in name).strip("-")

@@ -36,7 +36,7 @@
     <p class="text-sm text-[var(--text-muted)]">
       <a class="underline underline-offset-2" href="/forgot-password">Forgot password</a>
       ·
-      <a class="underline underline-offset-2" href="/signup">Create an account</a>
+      <a class="underline underline-offset-2" href={`/signup?next=${encodeURIComponent(data.next)}`}>Create an account</a>
     </p>
   </form>
 </section>

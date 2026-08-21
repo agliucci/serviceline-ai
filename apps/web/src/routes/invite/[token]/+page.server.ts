@@ -5,7 +5,8 @@ import { fail } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
   if (!locals.session?.access_token) {
-    throw redirect(303, `/signin?next=${encodeURIComponent(`/invite/${params.token}`)}`);
+    // New teammates usually need an account first; keep invite as next destination.
+    throw redirect(303, `/signup?next=${encodeURIComponent(`/invite/${params.token}`)}`);
   }
   return { token: params.token, email: locals.user?.email ?? null };
 };

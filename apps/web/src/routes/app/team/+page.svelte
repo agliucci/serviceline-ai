@@ -39,7 +39,8 @@
   >
     <h2 class="font-semibold text-slate-900">Invite teammate</h2>
     <p class="text-sm text-slate-600">
-      They sign up (or sign in) with the invited email, then open the invite link.
+      They open the invite link, create an account with the invited email, then accept. They will
+      join this company — not create a new one.
     </p>
     <input type="hidden" name="organization_id" value={data.organizationId} />
     <div>

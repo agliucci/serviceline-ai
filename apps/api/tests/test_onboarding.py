@@ -51,3 +51,63 @@ async def test_onboarding_bootstrap_and_save() -> None:
         assert got.status_code == 200
         assert got.json()["organization_name"] == "Northside Heating"
         assert "organization" in got.json()["state"]
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_joins_pending_invite_instead_of_new_org() -> None:
+    owner_email = f"owner-{uuid4().hex[:8]}@example.com"
+    invitee_email = f"invitee-{uuid4().hex[:8]}@example.com"
+    owner_headers = {"Authorization": f"Bearer {_token(email=owner_email)}"}
+    invitee_headers = {"Authorization": f"Bearer {_token(email=invitee_email)}"}
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        owner_boot = await client.post("/api/v1/onboarding/bootstrap", headers=owner_headers)
+        assert owner_boot.status_code == 200, owner_boot.text
+        org_id = owner_boot.json()["organization_id"]
+
+        invited = await client.post(
+            f"/api/v1/organizations/{org_id}/invitations",
+            headers=owner_headers,
+            json={"email": invitee_email, "role": "dispatcher"},
+        )
+        assert invited.status_code == 200, invited.text
+
+        invitee_boot = await client.post("/api/v1/onboarding/bootstrap", headers=invitee_headers)
+        assert invitee_boot.status_code == 200, invitee_boot.text
+        body = invitee_boot.json()
+        assert body["created"] is False
+        assert body.get("joined_via_invite") is True
+        assert body["organization_id"] == org_id
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_recovers_invite_after_accidental_new_org() -> None:
+    owner_email = f"owner2-{uuid4().hex[:8]}@example.com"
+    invitee_email = f"invitee2-{uuid4().hex[:8]}@example.com"
+    owner_headers = {"Authorization": f"Bearer {_token(email=owner_email)}"}
+    invitee_headers = {"Authorization": f"Bearer {_token(email=invitee_email)}"}
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        owner_boot = await client.post("/api/v1/onboarding/bootstrap", headers=owner_headers)
+        org_id = owner_boot.json()["organization_id"]
+
+        # Accidental new company before invite exists (old bug path).
+        wrong = await client.post("/api/v1/onboarding/bootstrap", headers=invitee_headers)
+        assert wrong.json()["created"] is True
+        wrong_id = wrong.json()["organization_id"]
+        assert wrong_id != org_id
+
+        invited = await client.post(
+            f"/api/v1/organizations/{org_id}/invitations",
+            headers=owner_headers,
+            json={"email": invitee_email, "role": "dispatcher"},
+        )
+        assert invited.status_code == 200, invited.text
+
+        # New JWT so memberships include the wrong org (same user id needed).
+        # Re-use same token: principal loads memberships from DB each request.
+        recovered = await client.post("/api/v1/onboarding/bootstrap", headers=invitee_headers)
+        assert recovered.status_code == 200, recovered.text
+        body = recovered.json()
+        assert body.get("joined_via_invite") is True
+        assert body["organization_id"] == org_id

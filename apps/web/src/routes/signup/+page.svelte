@@ -29,6 +29,7 @@
   {/if}
 
   <form class="mt-8 space-y-4" method="post">
+    <input type="hidden" name="next" value={form && 'next' in form ? String(form.next ?? data.next) : data.next} />
     <label class="block text-sm font-medium">
       Email
       <input class="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5" type="email" name="email" required value={form && 'email' in form ? String(form.email ?? '') : ''} />
@@ -39,7 +40,7 @@
     </label>
     <button class="btn btn-primary w-full" type="submit">Continue</button>
     <p class="text-sm text-[var(--text-muted)]">
-      Already have an account? <a class="underline underline-offset-2" href="/signin">Sign in</a>
+      Already have an account? <a class="underline underline-offset-2" href={`/signin?next=${encodeURIComponent(data.next)}`}>Sign in</a>
     </p>
   </form>
 </section>
