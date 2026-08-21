@@ -13,8 +13,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_principal
 from app.core.security import Principal
-from app.db.models import AuditLog, BusinessProfile, Organization, OrganizationMembership
+from app.db.models import (
+    AuditLog,
+    BusinessProfile,
+    Organization,
+    OrganizationMembership,
+)
 from app.db.session import get_db
+from app.services.service_area_sync import (
+    sync_service_area_from_onboarding_state,
+    sync_service_area_zips,
+)
+from app.services.voice_provisioning import provision_on_activate
 
 router = APIRouter(prefix="/api/v1", tags=["onboarding"])
 
@@ -177,6 +187,10 @@ async def save_onboarding(
         org.onboarding_state = state
         _apply_step_side_effects(org, body.step, body.data)
 
+        # Step 5 = service_area: write ZIP include rules the voice agent actually checks.
+        if body.step == 5 and "zip_codes" in body.data:
+            await sync_service_area_zips(db, org, body.data.get("zip_codes"))
+
     if body.data and body.step in {2, 11, 12, 13}:
         profile = await db.scalar(
             select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
@@ -227,6 +241,10 @@ async def save_onboarding(
             )
         org.status = "test"
         org.activation_attested_at = datetime.now(UTC)
+        await sync_service_area_from_onboarding_state(db, org, org.onboarding_state)
+        provision = await provision_on_activate(db, org, onboarding_state=org.onboarding_state)
+    else:
+        provision = None
 
     org.updated_at = datetime.now(UTC)
     org.version += 1
@@ -237,17 +255,24 @@ async def save_onboarding(
             action="onboarding.save",
             target_type="organization",
             target_id=org.id,
-            metadata_={"step": body.step, "advance": body.advance},
+            metadata_={
+                "step": body.step,
+                "advance": body.advance,
+                **({"provision": provision} if provision else {}),
+            },
         )
     )
     await db.commit()
-    return {
+    payload = {
         "organization_id": str(org.id),
         "organization_name": org.name,
         "step": org.onboarding_step,
         "status": org.status,
         "state": org.onboarding_state,
     }
+    if provision is not None:
+        payload["provision"] = provision
+    return payload
 
 
 @router.post("/onboarding/bootstrap")

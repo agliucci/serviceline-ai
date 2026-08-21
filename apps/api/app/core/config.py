@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     retell_api_base: str = "https://api.retellai.com"
     retell_tool_timeout_seconds: float = 8.0
     retell_allow_number_purchase: bool = False
+    # Platform Retell agent to clone when onboarding activates (conversation-flow + tools).
+    retell_template_agent_id: str = ""
 
     calcom_api_base: str = "https://api.cal.com/v2"
     calcom_api_key: str = ""

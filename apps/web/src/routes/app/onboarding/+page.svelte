@@ -322,10 +322,11 @@
         </label>
       {:else if stepId === 'phone_number'}
         <p class="text-sm text-slate-600">
-          We will not buy a phone number unless you ask us to. You can keep using a forwarded business line for now.
+          Finishing setup creates your voice agent automatically. We never buy a phone number unless you ask us to.
+          Optional: enter a number you’ll forward later so it shows on the Agent page.
         </p>
         <label class="block text-sm font-medium">Existing number to forward later (optional)
-          <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="existing_number" value={String(saved.existing_number ?? '')} />
+          <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="existing_number" value={String(saved.existing_number ?? '')} placeholder="(413) 555-0100" />
         </label>
       {:else if stepId === 'launch_checklist'}
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_hours" checked={boolVal(saved.check_hours)} /> Hours look correct</label>

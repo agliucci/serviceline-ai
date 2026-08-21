@@ -17,9 +17,13 @@ In the repo root `.env`:
 RETELL_API_KEY=key_xxxxxxxx
 RETELL_API_BASE=https://api.retellai.com
 RETELL_ALLOW_NUMBER_PURCHASE=false
+# Golden agent cloned for each tenant on onboarding Activate
+RETELL_TEMPLATE_AGENT_ID=agent_xxxxxxxx
 ```
 
 Leave `RETELL_ALLOW_NUMBER_PURCHASE=false` until the owner explicitly allows buying a number.
+
+Onboarding **Activate** clones `RETELL_TEMPLATE_AGENT_ID` into a new Retell agent (same conversation flow + analysis fields, webhook = `PUBLIC_API_URL`), writes `voice_agents`, and optionally saves an existing number from the phone step as `pending` (never auto-buys).
 
 ## Stable public URL (local dev)
 

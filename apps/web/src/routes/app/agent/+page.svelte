@@ -35,7 +35,7 @@
           </div>
         </dl>
       {:else}
-        <p class="mt-3 text-sm text-slate-600">No voice agent linked yet. Finish onboarding to publish one.</p>
+        <p class="mt-3 text-sm text-slate-600">No voice agent linked yet. Finish onboarding (Activate) to create one from the platform template.</p>
       {/if}
     </section>
 
@@ -51,7 +51,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="mt-3 text-sm text-slate-600">No phone number assigned yet.</p>
+        <p class="mt-3 text-sm text-slate-600">No phone number assigned yet. Add one in onboarding or ask us to provision a Retell number.</p>
       {/if}
       {#if agent.time_zone}
         <p class="mt-4 text-xs text-slate-500">Business time zone: {agent.time_zone}</p>

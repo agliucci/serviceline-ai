@@ -4,6 +4,9 @@
 
 ## Recent
 
+- Fixed service-area gap: onboarding ZIPs were saved only in wizard JSON; voice `check_service_area` reads `service_area_rules`. Sync on step 5 + activate; staging Test HVAC backfilled (491 MA ZIPs, `01085` covered).
+- Onboarding **Activate** now auto-provisions a Retell voice agent by cloning `RETELL_TEMPLATE_AGENT_ID` (no number purchase). Optional existing number from the phone step is saved as `pending`.
+- Railway staging: Jobber connected for Test HVAC; Retell agent/phone manually linked for smoke tests; template agent id set on api/worker.
 - Jobber OAuth connected for Agliucci9 HVAC (account **Test**).
 - After confirmed Cal.com booking: outbox topic `jobber.sync_appointment` → find/create Jobber client → `requestCreate` with assessment schedule.
 - Live smoke sync + phone booking (Ronaldo Messi) synced to Jobber.
