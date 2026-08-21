@@ -386,6 +386,14 @@ async def agent_summary(
         .order_by(VoiceAgent.name.asc())
         .limit(1)
     )
+    from app.db.models import BillingAccount
+    from app.services.billing import LIVE_OK
+    from app.services.voice_provisioning import find_serviceline_number
+
+    billing = await db.scalar(
+        select(BillingAccount).where(BillingAccount.organization_id == organization_id)
+    )
+    serviceline = await find_serviceline_number(db, organization_id)
     numbers = (
         await db.scalars(
             select(PhoneNumber).where(
@@ -394,9 +402,14 @@ async def agent_summary(
             )
         )
     ).all()
+    connection = dict((org.onboarding_state or {}).get("number_connection") or {}) if org else {}
+    billing_status = billing.status if billing else "incomplete"
     return {
         "organization_status": org.status if org else None,
         "time_zone": org.time_zone if org else None,
+        "public_phone": org.public_phone if org else None,
+        "billing_status": billing_status,
+        "billing_ready_for_number": billing_status in LIVE_OK,
         "agent": (
             {
                 "id": str(agent.id),
@@ -407,10 +420,100 @@ async def agent_summary(
             if agent
             else None
         ),
+        "serviceline_number": (
+            {
+                "e164": serviceline.e164,
+                "status": serviceline.status,
+                "provider_number_id": serviceline.provider_number_id,
+            }
+            if serviceline
+            else None
+        ),
         "phone_numbers": [
-            {"e164": n.e164, "status": n.status, "provider": n.provider} for n in numbers
+            {
+                "e164": n.e164,
+                "status": n.status,
+                "provider": n.provider,
+                "is_serviceline": bool(n.provider_number_id),
+            }
+            for n in numbers
         ],
+        "number_connection": {
+            "answer_mode": connection.get("answer_mode") or "missed_busy",
+            "provider": connection.get("provider") or "",
+            "business_e164": connection.get("business_e164") or (org.public_phone if org else None),
+            "preferred_area_code": connection.get("preferred_area_code") or "",
+            "forwarding_confirmed": bool(connection.get("forwarding_confirmed")),
+        },
     }
+
+
+class NumberConnectionUpdate(BaseModel):
+    answer_mode: str | None = None
+    provider: str | None = None
+    business_e164: str | None = None
+    preferred_area_code: str | None = None
+    forwarding_confirmed: bool | None = None
+
+
+@router.patch("/agent/connection")
+async def update_number_connection(
+    organization_id: UUID,
+    body: NumberConnectionUpdate,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    principal.require_role(organization_id, "owner", "admin")
+    org = await db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    from app.services.voice_provisioning import normalize_e164, parse_area_code
+
+    allowed_modes = {"every_call", "missed_busy", "after_hours"}
+    allowed_providers = {
+        "iphone",
+        "android",
+        "verizon",
+        "att",
+        "tmobile",
+        "comcast",
+        "ringcentral",
+        "other",
+    }
+    state = dict(org.onboarding_state or {})
+    connection = dict(state.get("number_connection") or {})
+    data = body.model_dump(exclude_unset=True)
+    if "answer_mode" in data and data["answer_mode"] is not None:
+        mode = str(data["answer_mode"]).strip()
+        if mode not in allowed_modes:
+            raise HTTPException(status_code=400, detail="Invalid answer_mode")
+        connection["answer_mode"] = mode
+    if "provider" in data and data["provider"] is not None:
+        provider = str(data["provider"]).strip().lower()
+        if provider and provider not in allowed_providers:
+            raise HTTPException(status_code=400, detail="Invalid provider")
+        connection["provider"] = provider
+    if "business_e164" in data:
+        raw = data["business_e164"]
+        if raw is None or str(raw).strip() == "":
+            connection["business_e164"] = None
+        else:
+            e164 = normalize_e164(raw)
+            if not e164:
+                raise HTTPException(status_code=400, detail="Invalid business phone")
+            connection["business_e164"] = e164
+            org.public_phone = e164
+    if "preferred_area_code" in data and data["preferred_area_code"] is not None:
+        code = parse_area_code(data["preferred_area_code"])
+        connection["preferred_area_code"] = str(code) if code else ""
+    if "forwarding_confirmed" in data and data["forwarding_confirmed"] is not None:
+        connection["forwarding_confirmed"] = bool(data["forwarding_confirmed"])
+
+    state["number_connection"] = connection
+    org.onboarding_state = state
+    await db.commit()
+    return {"ok": True, "number_connection": connection}
 
 
 def _settings_payload(org: Organization) -> dict:

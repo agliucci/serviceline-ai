@@ -283,4 +283,11 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)) -
     payload = event.to_dict() if hasattr(event, "to_dict") else dict(event)
     result = await process_stripe_event(db, payload)
     await db.commit()
+    if result.get("phone_provision_enqueued"):
+        try:
+            from app.tasks.broker import drain_outbox
+
+            drain_outbox.send()
+        except Exception:
+            logging.getLogger(__name__).exception("drain_outbox_enqueue_failed")
     return {"ok": True, **result}

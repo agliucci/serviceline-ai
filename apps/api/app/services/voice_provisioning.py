@@ -1,7 +1,7 @@
-"""Provision Retell voice agents (and optional phone rows) during onboarding activate.
+"""Provision Retell voice agents and ServiceLine phone numbers.
 
-Clones from RETELL_TEMPLATE_AGENT_ID. Never purchases a phone number unless
-RETELL_ALLOW_NUMBER_PURCHASE is true and the tenant explicitly requests it.
+Agent clone runs on onboarding finish. Phone purchase runs only after Stripe
+trialing/active, when RETELL_ALLOW_NUMBER_PURCHASE is true.
 """
 
 from __future__ import annotations
@@ -9,22 +9,52 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import Organization, PhoneNumber, VoiceAgent
+from app.db.models import (
+    BusinessLocation,
+    Organization,
+    OutboxEvent,
+    PhoneNumber,
+    ServiceAreaRule,
+    VoiceAgent,
+)
 from app.integrations.retell.client import (
     RetellNotConfiguredError,
     get_retell_client,
     retell_configured,
 )
+from app.services.billing import LIVE_OK
 
 logger = logging.getLogger(__name__)
 
 _E164_RE = re.compile(r"^\+[1-9]\d{7,14}$")
+_AREA_RE = re.compile(r"^[2-9]\d{2}$")
+
+# Common ZIP3 → NPA hints (not exhaustive). Prefer business phone / explicit area code.
+_ZIP3_TO_AREA: dict[str, int] = {
+    "010": 413,
+    "011": 413,
+    "012": 413,
+    "013": 413,
+    "021": 617,
+    "022": 617,
+    "024": 781,
+    "100": 212,
+    "101": 212,
+    "112": 718,
+    "600": 312,
+    "606": 312,
+    "627": 217,
+    "850": 850,
+    "900": 213,
+    "902": 310,
+    "941": 415,
+}
 
 
 def normalize_e164(raw: object | None) -> str | None:
@@ -41,6 +71,28 @@ def normalize_e164(raw: object | None) -> str | None:
     else:
         return None
     return out if _E164_RE.match(out) else None
+
+
+def parse_area_code(raw: object | None) -> int | None:
+    digits = "".join(ch for ch in str(raw or "") if ch.isdigit())
+    if len(digits) >= 3:
+        npa = digits[:3]
+        if _AREA_RE.match(npa):
+            return int(npa)
+    return None
+
+
+def area_code_from_e164(e164: str | None) -> int | None:
+    if not e164 or not e164.startswith("+1") or len(e164) < 5:
+        return None
+    return parse_area_code(e164[2:5])
+
+
+def area_code_from_zip(zip_code: str | None) -> int | None:
+    digits = "".join(ch for ch in str(zip_code or "") if ch.isdigit())
+    if len(digits) < 3:
+        return None
+    return _ZIP3_TO_AREA.get(digits[:3])
 
 
 def _scrub_analysis_fields(fields: list[Any] | None) -> list[dict[str, Any]] | None:
@@ -166,106 +218,196 @@ async def ensure_voice_agent(db: AsyncSession, org: Organization) -> dict[str, A
     }
 
 
-async def ensure_phone_number(
-    db: AsyncSession,
-    org: Organization,
-    *,
-    existing_number: str | None = None,
-    request_purchase: bool = False,
-) -> dict[str, Any]:
-    """Link an optional existing number. Never buys unless explicitly allowed + requested."""
-    current = await db.scalar(
+async def find_serviceline_number(db: AsyncSession, organization_id: UUID) -> PhoneNumber | None:
+    """Purchased/bound ServiceLine number (has Retell provider id), not a customer business line."""
+    return await db.scalar(
         select(PhoneNumber)
         .where(
-            PhoneNumber.organization_id == org.id,
+            PhoneNumber.organization_id == organization_id,
+            PhoneNumber.provider_number_id.is_not(None),
             PhoneNumber.status.in_(["active", "pending"]),
+        )
+        .order_by(PhoneNumber.e164.asc())
+        .limit(1)
+    )
+
+
+async def resolve_preferred_area_code(db: AsyncSession, org: Organization) -> int | None:
+    state = org.onboarding_state or {}
+    phone_step = state.get("phone_number") or {}
+    connection = state.get("number_connection") or {}
+
+    for raw in (
+        connection.get("preferred_area_code"),
+        phone_step.get("preferred_area_code"),
+        phone_step.get("area_code"),
+    ):
+        code = parse_area_code(raw)
+        if code:
+            return code
+
+    for raw in (org.public_phone, phone_step.get("existing_number"), connection.get("business_e164")):
+        code = area_code_from_e164(normalize_e164(raw))
+        if code:
+            return code
+
+    loc = await db.scalar(
+        select(BusinessLocation)
+        .where(BusinessLocation.organization_id == org.id)
+        .order_by(BusinessLocation.is_primary.desc())
+        .limit(1)
+    )
+    if loc and loc.postal_code:
+        code = area_code_from_zip(loc.postal_code)
+        if code:
+            return code
+
+    zip_rule = await db.scalar(
+        select(ServiceAreaRule)
+        .where(
+            ServiceAreaRule.organization_id == org.id,
+            ServiceAreaRule.rule_type == "include_zip",
+            ServiceAreaRule.zip_code.is_not(None),
         )
         .limit(1)
     )
-    if current:
+    if zip_rule and zip_rule.zip_code:
+        return area_code_from_zip(zip_rule.zip_code)
+
+    zips = phone_step.get("zip_codes") or (state.get("service_area") or {}).get("zip_codes")
+    if isinstance(zips, list) and zips:
+        return area_code_from_zip(str(zips[0]))
+    if isinstance(zips, str) and zips.strip():
+        first = "".join(ch for ch in zips if ch.isdigit() or ch in ",\n ")
+        token = re.split(r"[\s,]+", first.strip())[0] if first.strip() else ""
+        return area_code_from_zip(token)
+    return None
+
+
+def enqueue_serviceline_number_purchase(
+    session: AsyncSession, *, organization_id: UUID
+) -> OutboxEvent:
+    event = OutboxEvent(
+        id=uuid4(),
+        organization_id=organization_id,
+        topic="retell.provision_phone",
+        payload={"organization_id": str(organization_id)},
+    )
+    session.add(event)
+    return event
+
+
+async def purchase_serviceline_number(db: AsyncSession, organization_id: UUID) -> dict[str, Any]:
+    """Buy a Retell number after billing is trialing/active. Idempotent per org."""
+    from app.db.models import BillingAccount
+
+    org = await db.get(Organization, organization_id)
+    if org is None:
+        return {"ok": False, "status": "skipped", "message": "organization_not_found"}
+
+    existing = await find_serviceline_number(db, organization_id)
+    if existing is not None:
         return {
             "ok": True,
+            "status": "already",
             "created": False,
-            "e164": current.e164,
-            "status": current.status,
-            "message": "Phone number already assigned",
+            "e164": existing.e164,
+            "provider_number_id": existing.provider_number_id,
+            "message": "ServiceLine number already provisioned",
+        }
+
+    billing = await db.scalar(
+        select(BillingAccount).where(BillingAccount.organization_id == organization_id)
+    )
+    if billing is None or billing.status not in LIVE_OK:
+        return {
+            "ok": False,
+            "status": "skipped",
+            "message": "Billing trial/subscription required before number purchase",
         }
 
     settings = get_settings()
-    e164 = normalize_e164(existing_number)
-
-    if request_purchase:
-        if not settings.retell_allow_number_purchase:
-            return {
-                "ok": False,
-                "created": False,
-                "e164": None,
-                "status": None,
-                "message": "Number purchase is disabled (RETELL_ALLOW_NUMBER_PURCHASE=false)",
-            }
-        if not retell_configured():
-            return {
-                "ok": False,
-                "created": False,
-                "e164": None,
-                "status": None,
-                "message": "Retell is not configured; cannot purchase a number",
-            }
-        # Purchase is intentionally not implemented here yet — requires area-code UX + owner OK.
+    if not settings.retell_allow_number_purchase:
         return {
             "ok": False,
-            "created": False,
-            "e164": None,
-            "status": None,
-            "message": (
-                "Number purchase is not enabled in onboarding yet; "
-                "use an existing number or ask support"
-            ),
+            "status": "skipped",
+            "message": "RETELL_ALLOW_NUMBER_PURCHASE is false",
+        }
+    if not retell_configured():
+        return {"ok": False, "status": "error", "message": "Retell is not configured"}
+
+    agent_result = await ensure_voice_agent(db, org)
+    agent_id = agent_result.get("provider_agent_id")
+    if not agent_id:
+        return {
+            "ok": False,
+            "status": "error",
+            "message": "Voice agent missing; finish onboarding setup first",
         }
 
-    if not e164:
-        return {
-            "ok": True,
-            "created": False,
-            "e164": None,
-            "status": None,
-            "message": "No phone number yet (optional during test mode)",
+    area_code = await resolve_preferred_area_code(db, org)
+    inbound_webhook = f"{settings.public_api_url.rstrip('/')}/api/v1/webhooks/retell/inbound"
+
+    try:
+        client = get_retell_client()
+        create_kwargs: dict[str, Any] = {
+            "inbound_agents": [{"agent_id": agent_id, "weight": 1}],
+            "nickname": f"{org.name[:40]} ServiceLine",
+            "inbound_webhook_url": inbound_webhook,
         }
+        if area_code:
+            create_kwargs["area_code"] = area_code
+        created = client.phone_number.create(**create_kwargs)
+    except Exception as exc:
+        logger.exception("retell_phone_purchase_failed org=%s", organization_id)
+        return {"ok": False, "status": "error", "message": str(exc)}
+
+    e164 = getattr(created, "phone_number", None) or getattr(created, "e164", None)
+    if not e164:
+        return {"ok": False, "status": "error", "message": "Retell returned no phone_number"}
+    e164 = str(e164)
+    provider_number_id = e164  # Retell uses E.164 as the number resource id
 
     taken = await db.scalar(select(PhoneNumber).where(PhoneNumber.e164 == e164))
-    if taken and taken.organization_id != org.id:
+    if taken and taken.organization_id != organization_id:
         return {
             "ok": False,
-            "created": False,
-            "e164": e164,
-            "status": None,
-            "message": f"Number {e164} is already linked to another organization",
+            "status": "error",
+            "message": f"Number {e164} already linked to another organization",
         }
     if taken:
-        return {
-            "ok": True,
-            "created": False,
-            "e164": taken.e164,
-            "status": taken.status,
-            "message": "Phone number already assigned",
-        }
+        taken.provider_number_id = provider_number_id
+        taken.status = "active"
+        taken.provider = "retell"
+        row = taken
+    else:
+        row = PhoneNumber(
+            id=uuid4(),
+            organization_id=organization_id,
+            e164=e164,
+            provider="retell",
+            provider_number_id=provider_number_id,
+            status="active",
+            sms_enabled=False,
+        )
+        db.add(row)
 
-    row = PhoneNumber(
-        id=uuid4(),
-        organization_id=org.id,
-        e164=e164,
-        provider="retell",
-        status="pending",
-        sms_enabled=False,
-    )
-    db.add(row)
     await db.flush()
+    logger.info(
+        "retell_phone_purchased org=%s e164=%s area_code=%s",
+        organization_id,
+        e164,
+        area_code,
+    )
     return {
         "ok": True,
+        "status": "purchased",
         "created": True,
         "e164": e164,
-        "status": "pending",
-        "message": "Existing number saved as pending (forward / bind in Retell when ready)",
+        "provider_number_id": provider_number_id,
+        "provider_agent_id": agent_id,
+        "area_code": area_code,
+        "message": "ServiceLine number purchased and bound to agent",
     }
 
 
@@ -275,16 +417,51 @@ async def provision_on_activate(
     *,
     onboarding_state: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    """Finish setup: create voice agent. Remember business line; do not buy a number yet."""
     state = onboarding_state or {}
     phone_step = state.get("phone_number") or {}
     existing = phone_step.get("existing_number") or org.public_phone
-    request_purchase = bool(phone_step.get("request_number_purchase"))
+    e164 = normalize_e164(existing)
+    if e164:
+        org.public_phone = e164
+        connection = dict(state.get("number_connection") or {})
+        connection.setdefault("business_e164", e164)
+        connection.setdefault("answer_mode", "missed_busy")
+        state = {**state, "number_connection": connection}
+        org.onboarding_state = state
 
     agent = await ensure_voice_agent(db, org)
-    phone = await ensure_phone_number(
-        db,
-        org,
-        existing_number=str(existing) if existing else None,
-        request_purchase=request_purchase,
-    )
-    return {"voice_agent": agent, "phone_number": phone}
+    return {
+        "voice_agent": agent,
+        "phone_number": {
+            "ok": True,
+            "created": False,
+            "e164": None,
+            "status": None,
+            "message": (
+                "ServiceLine number is purchased automatically after you start a Stripe trial"
+            ),
+        },
+    }
+
+
+# Back-compat for older tests / callers
+async def ensure_phone_number(
+    db: AsyncSession,
+    org: Organization,
+    *,
+    existing_number: str | None = None,
+    request_purchase: bool = False,
+) -> dict[str, Any]:
+    if request_purchase:
+        return await purchase_serviceline_number(db, org.id)
+    e164 = normalize_e164(existing_number)
+    if e164:
+        org.public_phone = e164
+    return {
+        "ok": True,
+        "created": False,
+        "e164": None,
+        "status": None,
+        "message": "Business number saved on the organization; ServiceLine number buys after trial",
+    }

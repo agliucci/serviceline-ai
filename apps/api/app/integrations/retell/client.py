@@ -48,7 +48,7 @@ def check_retell_connection() -> dict[str, Any]:
             "ok": True,
             "provider": "retell",
             "voice_count": count,
-            "message": "Retell API key works. Number purchase remains disabled until you explicitly allow it.",
+            "message": "Retell API key works. Number purchase follows Stripe trial when RETELL_ALLOW_NUMBER_PURCHASE=true.",
             "allow_number_purchase": get_settings().retell_allow_number_purchase,
         }
     except Exception as exc:  # noqa: BLE001 — surface provider error text to admins

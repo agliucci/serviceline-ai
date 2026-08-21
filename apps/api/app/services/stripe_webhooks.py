@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BillingAccount, SubscriptionSnapshot
-from app.services.billing import apply_billing_status
+from app.services.billing import LIVE_OK, apply_billing_status
 
 
 def _org_id_from_metadata(metadata: object) -> UUID | None:
@@ -154,10 +154,17 @@ async def process_stripe_event(session: AsyncSession, event: dict[str, Any]) -> 
             payload={"type": event_type, "object_id": data_object.get("id")},
         )
     )
+    phone_enqueued = False
+    if status in LIVE_OK:
+        from app.services.voice_provisioning import enqueue_serviceline_number_purchase
+
+        enqueue_serviceline_number_purchase(session, organization_id=organization_id)
+        phone_enqueued = True
     await session.flush()
     return {
         "status": "processed",
         "organization_id": str(organization_id),
         "billing_status": status,
         "type": event_type,
+        "phone_provision_enqueued": phone_enqueued,
     }

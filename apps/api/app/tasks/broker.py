@@ -76,6 +76,18 @@ async def _drain_outbox_once(limit: int = 25) -> int:
                         continue
                     if result.get("status") != "ok":
                         raise RuntimeError(f"Unexpected meter result: {result}")
+                elif row.topic == "retell.provision_phone":
+                    from app.services.voice_provisioning import purchase_serviceline_number
+
+                    org_id = UUID(str(row.payload["organization_id"]))
+                    result = await purchase_serviceline_number(session, org_id)
+                    if result.get("status") == "skipped":
+                        row.status = "done"
+                        row.last_error = str(result.get("message") or "skipped")[:500]
+                        processed += 1
+                        continue
+                    if not result.get("ok"):
+                        raise RuntimeError(result.get("message") or "phone provision failed")
                 else:
                     logger.info("Ignoring unknown outbox topic %s", row.topic)
                 row.status = "done"

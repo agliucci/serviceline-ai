@@ -55,9 +55,23 @@ make dev
 
 Then open **Integrations** in the app → **Test Retell connection**.
 
+## Number purchase (after Stripe trial)
+
+With `RETELL_ALLOW_NUMBER_PURCHASE=true` on api/worker:
+
+1. Customer finishes onboarding (agent cloned; **no** number bought yet).
+2. Customer starts Stripe Checkout trial/subscription.
+3. Stripe webhook (`trialing` / `active`) enqueues `retell.provision_phone`.
+4. Worker calls Retell `phone_number.create`, binds inbound agent, sets inbound webhook to  
+   `$PUBLIC_API_URL/api/v1/webhooks/retell/inbound`, saves `phone_numbers` with `provider_number_id`.
+5. Dashboard **Agent → Connect your business number** shows the ServiceLine number + forwarding guide.
+
+Area code preference: onboarding / Agent preferred area code → business phone NPA → ZIP3 hint map.
+
 ## What we do NOT do yet
 
-- Publish a live agent for real customers without a dry run on the purchased number  
+- Auto-configure the customer’s carrier forwarding (they must set Busy/No-answer/Always themselves)  
+- Number porting into Retell  
 
 ## Phone number (owned)
 

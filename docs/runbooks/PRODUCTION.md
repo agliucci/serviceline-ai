@@ -33,8 +33,8 @@ Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `
 
 ## Still open
 
-- [ ] Point Retell webhooks + tool URLs at prod API (above)
-- [ ] Onboard on prod → Billing Subscribe → Jobber connect → one live test call
+- [x] Auto-buy Retell number after Stripe trial (set `RETELL_ALLOW_NUMBER_PURCHASE=true`)
+- [ ] Onboard on prod → Finish setup → Billing Subscribe → Agent shows ServiceLine number → forward → test call
 - [ ] Stripe Customer Portal: allow switching Base ↔ Pro
 - [ ] Optional: rotate Stripe live secret (was pasted in chat)
 - [ ] Optional: Twilio A2P if sending real SMS at scale

@@ -322,12 +322,15 @@
         </label>
       {:else if stepId === 'phone_number'}
         <p class="text-sm text-slate-600">
-          Finishing setup creates your AI voice agent automatically. We do <strong>not</strong> buy a new phone
-          number for you yet — you can forward an existing business line later, or we’ll help attach a number after
-          you subscribe.
+          Finishing setup creates your AI voice agent. Your ServiceLine phone number is purchased automatically
+          after you start a Stripe trial — not before. Optional: enter the business number customers already
+          dial (you’ll forward it later) and a preferred area code.
         </p>
-        <label class="block text-sm font-medium">Existing number to forward later (optional)
+        <label class="block text-sm font-medium">Existing business number (optional)
           <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="existing_number" value={String(saved.existing_number ?? '')} placeholder="(413) 555-0100" />
+        </label>
+        <label class="mt-3 block text-sm font-medium">Preferred area code for ServiceLine number (optional)
+          <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="preferred_area_code" value={String(saved.preferred_area_code ?? '')} maxlength="3" placeholder="413" />
         </label>
       {:else if stepId === 'launch_checklist'}
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_hours" checked={boolVal(saved.check_hours)} /> Hours look correct</label>

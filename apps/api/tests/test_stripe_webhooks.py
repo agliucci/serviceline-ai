@@ -33,6 +33,7 @@ async def test_checkout_completed_sets_customer(db: AsyncSession) -> None:
     }
     result = await process_stripe_event(db, event)
     assert result["status"] == "processed"
+    assert result.get("phone_provision_enqueued") is True
     billing = await db.scalar(
         select(BillingAccount).where(BillingAccount.organization_id == org.id)
     )
