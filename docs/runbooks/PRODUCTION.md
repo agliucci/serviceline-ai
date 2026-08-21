@@ -15,6 +15,7 @@
 - Trial: `STRIPE_TRIAL_PERIOD_DAYS=30` on Checkout (first month free)
 - Meter: `billable_voice_seconds`
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
+- Customer Portal config (live): `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID=bpc_1U714mQpHmQ2mZiOrDoNFn2o` — do not use test-mode `bpc_…` IDs
 - Live secret + publishable keys set on Railway api/worker (not in git)
 
 ## Retell → production (do this when leaving staging)
@@ -33,8 +34,9 @@ Also ensure prod Railway has `RETELL_API_KEY`, `RETELL_TEMPLATE_AGENT_ID`, and `
 
 ## Still open
 
-- [x] Auto-buy Retell number after Stripe trial (set `RETELL_ALLOW_NUMBER_PURCHASE=true`)
-- [ ] Onboard on prod → Finish setup → Billing Subscribe → Agent shows ServiceLine number → forward → test call
+- [x] Auto-buy Retell number after Stripe trial (`RETELL_ALLOW_NUMBER_PURCHASE=true`)
+- [x] Mandatory first-run onboarding (Stripe trial in-flow before dashboard)
+- [ ] Onboard on prod → trial → number → forward → finish → dashboard smoke call
 - [ ] Stripe Customer Portal: allow switching Base ↔ Pro
 - [ ] Optional: rotate Stripe live secret (was pasted in chat)
 - [ ] Optional: Twilio A2P if sending real SMS at scale
