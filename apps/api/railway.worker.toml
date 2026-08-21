@@ -4,4 +4,4 @@ dockerfilePath = "Dockerfile"
 
 [deploy]
 restartPolicyType = "ON_FAILURE"
-startCommand = "dramatiq app.tasks.broker --processes 1 --threads 8"
+startCommand = "sh -c 'periodiq app.tasks.broker & exec dramatiq app.tasks.broker --processes 1 --threads 8'"

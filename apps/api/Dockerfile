@@ -20,4 +20,4 @@ COPY alembic ./alembic
 EXPOSE 8000
 
 # Railway: set PROCESS_ROLE=api|worker
-CMD ["sh", "-c", "if [ \"$PROCESS_ROLE\" = \"worker\" ]; then dramatiq app.tasks.broker --processes 1 --threads 8; else uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}; fi"]
+CMD ["sh", "-c", "if [ \"$PROCESS_ROLE\" = \"worker\" ]; then periodiq app.tasks.broker & exec dramatiq app.tasks.broker --processes 1 --threads 8; else uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}; fi"]
