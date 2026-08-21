@@ -35,7 +35,8 @@
     style={`height: var(--nav-h); border-color: ${solid || open ? 'var(--border)' : 'transparent'}; background: ${solid || open ? 'rgba(7,16,25,0.92)' : 'rgba(7,16,25,0.35)'}; backdrop-filter: blur(14px);`}
   >
     <div class="mkt-container-wide flex h-full items-center justify-between gap-4">
-      <a href="/" class="text-[0.95rem] font-semibold tracking-tight text-[var(--text)] md:text-base">
+      <a href="/" class="flex items-center gap-2.5 text-[0.95rem] font-semibold tracking-tight text-[var(--text)] md:text-base">
+        <img src="/brand-mark.png" alt="" width="28" height="28" class="h-7 w-7 rounded-md" />
         {branding.productName}
       </a>
 

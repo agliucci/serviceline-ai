@@ -5,7 +5,10 @@
 <footer class="border-t border-[var(--border)] bg-[var(--bg-deep)] py-14 text-sm text-[var(--text-muted)]">
   <div class="mkt-container-wide grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
     <div>
-      <p class="text-base font-semibold text-[var(--text)]">{branding.productName}</p>
+      <p class="flex items-center gap-2 text-base font-semibold text-[var(--text)]">
+        <img src="/brand-mark.png" alt="" width="24" height="24" class="h-6 w-6 rounded-md" />
+        {branding.productName}
+      </p>
       <p class="mt-3 max-w-sm leading-relaxed">
         Your technicians stay focused. Your customers get answered. Your calendar keeps filling.
       </p>

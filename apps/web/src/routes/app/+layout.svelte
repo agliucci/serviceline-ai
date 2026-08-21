@@ -27,9 +27,12 @@
   <div class="min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
     <header class="border-b border-[var(--border)] bg-[var(--bg-elevated)]/80 px-4 py-4 backdrop-blur md:px-6">
       <div class="mx-auto flex max-w-3xl items-center justify-between gap-4">
-        <div>
-          <p class="text-lg font-semibold tracking-tight">{branding.productName}</p>
-          <p class="text-xs text-[var(--text-muted)]">First-run setup</p>
+        <div class="flex items-center gap-2.5">
+          <img src="/brand-mark.png" alt="" width="28" height="28" class="h-7 w-7 rounded-md" />
+          <div>
+            <p class="text-lg font-semibold tracking-tight">{branding.productName}</p>
+            <p class="text-xs text-[var(--text-muted)]">First-run setup</p>
+          </div>
         </div>
         <div class="flex items-center gap-3 text-sm text-[var(--text-muted)]">
           {#if data.userEmail}
@@ -54,7 +57,10 @@
   <div class="app-shell">
     <div class="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-[15rem_1fr] md:px-6">
       <nav class="app-shell__nav h-fit rounded-2xl p-4" aria-label="Dashboard">
-        <p class="text-base font-semibold tracking-tight text-[var(--text)]">{branding.productName}</p>
+        <div class="flex items-center gap-2.5">
+          <img src="/brand-mark.png" alt="" width="28" height="28" class="h-7 w-7 rounded-md" />
+          <p class="text-base font-semibold tracking-tight text-[var(--text)]">{branding.productName}</p>
+        </div>
         {#if data.organization}
           <p class="mt-1 text-xs font-medium text-[var(--text-muted)]">{data.organization.name}</p>
           <p class="mt-1 text-xs text-[var(--text-muted)]">
