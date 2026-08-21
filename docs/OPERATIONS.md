@@ -59,6 +59,8 @@ Wizard steps 1–20 persist in `organizations.onboarding_state`. Activation requ
 - [ ] `DEMO_MODE=false`  
 - [ ] Manual test call on staging  
 
+See also `docs/runbooks/PRODUCTION.md`.
+
 ## Manual QA
 
 Walk `docs/ACCEPTANCE_MATRIX.md` section G with Stripe test mode and Retell test agent. Do not skip isolation and double-book tests.
