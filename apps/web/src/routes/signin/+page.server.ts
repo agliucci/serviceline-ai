@@ -2,11 +2,17 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createSupabaseServerClient, supabaseConfigured } from '$lib/supabase.server';
 
-export const load: PageServerLoad = async ({ locals }) => {
+function safeNext(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/app';
+  return raw;
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+  const next = safeNext(url.searchParams.get('next'));
   if (locals.session) {
-    throw redirect(303, '/app');
+    throw redirect(303, next);
   }
-  return { authReady: supabaseConfigured() };
+  return { authReady: supabaseConfigured(), next };
 };
 
 export const actions: Actions = {
@@ -21,15 +27,16 @@ export const actions: Actions = {
     const form = await request.formData();
     const email = String(form.get('email') ?? '').trim();
     const password = String(form.get('password') ?? '');
+    const next = safeNext(String(form.get('next') || '/app'));
     if (!email || !password) {
-      return fail(400, { message: 'Email and password are required.', email });
+      return fail(400, { message: 'Email and password are required.', email, next });
     }
 
     const supabase = createSupabaseServerClient(cookies);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      return fail(400, { message: error.message, email });
+      return fail(400, { message: error.message, email, next });
     }
-    throw redirect(303, '/app');
+    throw redirect(303, next);
   }
 };

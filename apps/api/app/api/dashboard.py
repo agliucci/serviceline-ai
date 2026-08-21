@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +13,7 @@ from app.core.security import Principal
 from app.db.models import (
     Appointment,
     Call,
+    CallAnalysis,
     Contact,
     Organization,
     OrganizationMembership,
@@ -19,8 +22,17 @@ from app.db.models import (
     Lead,
 )
 from app.db.session import get_db
+from app.integrations.retell.client import get_retell_client, retell_configured
 
 router = APIRouter(prefix="/api/v1/organizations/{organization_id}", tags=["dashboard"])
+
+
+class OrganizationSettingsUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    time_zone: str | None = Field(default=None, min_length=1, max_length=64)
+    public_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=254)
+    website: str | None = Field(default=None, max_length=500)
 
 
 @router.get("/calls")
@@ -38,6 +50,13 @@ async def list_calls(
             .limit(100)
         )
     ).all()
+    contact_ids = [c.contact_id for c in rows if c.contact_id]
+    contacts: dict[UUID, Contact] = {}
+    if contact_ids:
+        for contact in (
+            await db.scalars(select(Contact).where(Contact.id.in_(contact_ids)))
+        ).all():
+            contacts[contact.id] = contact
     return {
         "items": [
             {
@@ -53,10 +72,52 @@ async def list_calls(
                 "started_at": c.started_at.isoformat() if c.started_at else None,
                 "ended_at": c.ended_at.isoformat() if c.ended_at else None,
                 "appointment_id": str(c.appointment_id) if c.appointment_id else None,
+                "contact_name": (
+                    (
+                        contacts[c.contact_id].display_name
+                        if c.contact_id and c.contact_id in contacts
+                        else None
+                    )
+                    or (
+                        " ".join(
+                            filter(
+                                None,
+                                [
+                                    contacts[c.contact_id].first_name
+                                    if c.contact_id and c.contact_id in contacts
+                                    else None,
+                                    contacts[c.contact_id].last_name
+                                    if c.contact_id and c.contact_id in contacts
+                                    else None,
+                                ],
+                            )
+                        )
+                        or None
+                    )
+                ),
             }
             for c in rows
         ]
     }
+
+
+def _retell_recording_url(provider_call_id: str) -> str | None:
+    """Fetch a short-lived recording URL from Retell. Never persist it."""
+    if not retell_configured() or not provider_call_id:
+        return None
+    try:
+        remote = get_retell_client().call.retrieve(provider_call_id)
+        data: dict[str, Any]
+        if hasattr(remote, "model_dump"):
+            data = remote.model_dump()
+        elif isinstance(remote, dict):
+            data = remote
+        else:
+            data = getattr(remote, "__dict__", {})
+        url = data.get("recording_url") or data.get("recording_multi_channel_url")
+        return str(url) if url else None
+    except Exception:  # noqa: BLE001 — call detail must not 500 if Retell is down
+        return None
 
 
 @router.get("/calls/{call_id}")
@@ -71,6 +132,13 @@ async def call_detail(
     if call is None or call.organization_id != organization_id:
         raise HTTPException(status_code=404, detail="Not found")
     contact = await db.get(Contact, call.contact_id) if call.contact_id else None
+    analysis = await db.scalar(select(CallAnalysis).where(CallAnalysis.call_id == call.id))
+    structured = (analysis.structured if analysis else None) or {}
+    transcript = None
+    if call.transcript_permitted and isinstance(structured.get("transcript"), str):
+        transcript = structured["transcript"]
+    summary = analysis.summary if analysis else None
+    recording_url = _retell_recording_url(call.provider_call_id)
     return {
         "id": str(call.id),
         "status": call.status,
@@ -79,8 +147,8 @@ async def call_detail(
         "direction": call.direction,
         "duration_seconds": call.duration_seconds,
         "outcome": call.outcome,
-        "intent": call.intent,
-        "urgency": call.urgency,
+        "intent": call.intent or (analysis.intent if analysis else None),
+        "urgency": call.urgency or (analysis.urgency if analysis else None),
         "started_at": call.started_at.isoformat() if call.started_at else None,
         "ended_at": call.ended_at.isoformat() if call.ended_at else None,
         "appointment_id": str(call.appointment_id) if call.appointment_id else None,
@@ -96,9 +164,16 @@ async def call_detail(
             if contact
             else None
         ),
-        "transcript": None,
-        "recording_url": None,
-        "recording_note": "Recordings stay with the voice provider. Playback uses a short-lived link when enabled.",
+        "summary": summary,
+        "sentiment": analysis.sentiment if analysis else None,
+        "transcript": transcript,
+        "recording_url": recording_url,
+        "recording_note": (
+            "Recording link is short-lived and fetched from the voice provider when available. "
+            "We do not store recording URLs."
+            if recording_url
+            else "No recording link available yet. Recordings stay with the voice provider when enabled."
+        ),
     }
 
 
@@ -251,8 +326,6 @@ async def overview(
         "appointments_booked": len(appts),
         "transfers": len([c for c in calls if c.transfer_result]),
         "total_call_minutes": round(sum((c.duration_seconds or 0) for c in calls) / 60, 1),
-        "failed_calls": len([c for c in calls if c.status in {"failed", "error"}]),
-        "estimated_captured_revenue": None,
     }
 
 
@@ -272,10 +345,24 @@ async def list_members(
             )
         )
     ).all()
+    emails: dict[UUID, str] = {}
+    if rows:
+        from sqlalchemy import text
+
+        ids = [str(m.user_id) for m in rows]
+        result = await db.execute(
+            text("SELECT id::text, email FROM auth.users WHERE id = ANY(CAST(:ids AS uuid[]))"),
+            {"ids": ids},
+        )
+        for user_id, email in result.all():
+            if email:
+                emails[UUID(str(user_id))] = str(email)
     return {
         "items": [
             {
                 "user_id": str(m.user_id),
+                "email": emails.get(m.user_id),
+                "name": emails.get(m.user_id),
                 "role": m.role,
                 "status": m.status,
                 "is_you": m.user_id == principal.user_id,
@@ -326,6 +413,22 @@ async def agent_summary(
     }
 
 
+def _settings_payload(org: Organization) -> dict:
+    return {
+        "id": str(org.id),
+        "name": org.name,
+        "status": org.status,
+        "time_zone": org.time_zone,
+        "public_phone": org.public_phone,
+        "email": org.email,
+        "website": org.website,
+        "retention_note": (
+            "Transcripts are stored for dispatch review when permitted. "
+            "Recording files stay with the voice provider; we only fetch short-lived playback links."
+        ),
+    }
+
+
 @router.get("/settings")
 async def settings_summary(
     organization_id: UUID,
@@ -336,13 +439,65 @@ async def settings_summary(
     org = await db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status_code=404, detail="Not found")
-    return {
-        "id": str(org.id),
-        "name": org.name,
-        "status": org.status,
-        "time_zone": org.time_zone,
-        "public_phone": org.public_phone,
-        "email": org.email,
-        "website": org.website,
-        "retention_note": "Call recordings are off by default. Transcripts follow your retention settings.",
-    }
+    return _settings_payload(org)
+
+
+async def _apply_settings_update(
+    organization_id: UUID,
+    body: OrganizationSettingsUpdate,
+    db: AsyncSession,
+    principal: Principal,
+) -> dict:
+    principal.require_role(organization_id, "owner", "admin")
+    org = await db.get(Organization, organization_id)
+    if org is None:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    data = body.model_dump(exclude_unset=True)
+    if "name" in data and data["name"] is not None:
+        name = data["name"].strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Company name is required")
+        org.name = name
+    if "time_zone" in data and data["time_zone"] is not None:
+        tz = data["time_zone"].strip()
+        if not tz:
+            raise HTTPException(status_code=400, detail="Time zone is required")
+        org.time_zone = tz
+    if "public_phone" in data:
+        phone = (data["public_phone"] or "").strip()
+        org.public_phone = phone or None
+    if "email" in data:
+        email = (data["email"] or "").strip()
+        org.email = email or None
+    if "website" in data:
+        site = (data["website"] or "").strip()
+        org.website = site or None
+    from datetime import UTC, datetime
+
+    org.version = int(org.version or 1) + 1
+    org.updated_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(org)
+    return _settings_payload(org)
+
+
+@router.patch("/settings")
+async def update_settings(
+    organization_id: UUID,
+    body: OrganizationSettingsUpdate,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    return await _apply_settings_update(organization_id, body, db, principal)
+
+
+@router.put("/settings")
+async def put_settings(
+    organization_id: UUID,
+    body: OrganizationSettingsUpdate,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    """Same as PATCH — some clients/proxies mishandle PATCH."""
+    return await _apply_settings_update(organization_id, body, db, principal)

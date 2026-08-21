@@ -103,11 +103,44 @@ async def invite(
         raise HTTPException(status_code=400, detail="Invalid role")
     if body.role == "owner" and principal.role_for(organization_id) != "owner":
         raise HTTPException(status_code=404, detail="Not found")
+    email = str(body.email).lower().strip()
+    from sqlalchemy import text
+
+    already = await db.execute(
+        text(
+            """
+            SELECT 1
+            FROM organization_memberships m
+            JOIN auth.users u ON u.id = m.user_id
+            WHERE m.organization_id = :org
+              AND m.removed_at IS NULL
+              AND m.status = 'active'
+              AND lower(u.email) = :email
+            LIMIT 1
+            """
+        ),
+        {"org": str(organization_id), "email": email},
+    )
+    if already.first():
+        raise HTTPException(status_code=400, detail="That email is already on the team")
+
+    pending = await db.scalar(
+        select(OrganizationInvitation).where(
+            OrganizationInvitation.organization_id == organization_id,
+            OrganizationInvitation.email == email,
+            OrganizationInvitation.accepted_at.is_(None),
+            OrganizationInvitation.revoked_at.is_(None),
+            OrganizationInvitation.expires_at > datetime.now(UTC),
+        )
+    )
+    if pending is not None:
+        raise HTTPException(status_code=400, detail="An invite is already pending for that email")
+
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     invitation = OrganizationInvitation(
         organization_id=organization_id,
-        email=str(body.email).lower(),
+        email=email,
         role=body.role,
         token_hash=token_hash,
         expires_at=datetime.now(UTC) + timedelta(days=7),
@@ -115,7 +148,50 @@ async def invite(
     )
     db.add(invitation)
     await db.commit()
-    return {"id": str(invitation.id), "expires_at": invitation.expires_at.isoformat(), "token": token}
+    from app.core.config import get_settings
+
+    web = get_settings().public_web_url.rstrip("/")
+    invite_url = f"{web}/invite/{token}"
+    return {
+        "id": str(invitation.id),
+        "email": invitation.email,
+        "role": invitation.role,
+        "expires_at": invitation.expires_at.isoformat(),
+        "invite_url": invite_url,
+        "token": token,
+    }
+
+
+@router.get("/organizations/{organization_id}/invitations")
+async def list_invitations(
+    organization_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    principal.require_role(organization_id, "owner", "admin")
+    rows = (
+        await db.scalars(
+            select(OrganizationInvitation)
+            .where(
+                OrganizationInvitation.organization_id == organization_id,
+                OrganizationInvitation.accepted_at.is_(None),
+                OrganizationInvitation.revoked_at.is_(None),
+                OrganizationInvitation.expires_at > datetime.now(UTC),
+            )
+            .order_by(OrganizationInvitation.created_at.desc())
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(row.id),
+                "email": row.email,
+                "role": row.role,
+                "expires_at": row.expires_at.isoformat(),
+            }
+            for row in rows
+        ]
+    }
 
 
 @router.post("/invitations/{token}/accept")
@@ -135,6 +211,12 @@ async def accept_invite(
         or invitation.expires_at < datetime.now(UTC)
     ):
         raise HTTPException(status_code=404, detail="Not found")
+    await ensure_auth_user(db, principal.user_id, principal.email)
+    if principal.email and principal.email.lower() != invitation.email.lower():
+        raise HTTPException(
+            status_code=400,
+            detail=f"Sign in as {invitation.email} to accept this invite",
+        )
     existing = await db.scalar(
         select(OrganizationMembership).where(
             OrganizationMembership.organization_id == invitation.organization_id,
@@ -150,6 +232,10 @@ async def accept_invite(
                 status="active",
             )
         )
+    elif existing.removed_at is not None or existing.status != "active":
+        existing.removed_at = None
+        existing.status = "active"
+        existing.role = invitation.role
     invitation.accepted_at = datetime.now(UTC)
     invitation.accepted_by = principal.user_id
     await db.commit()

@@ -18,6 +18,7 @@ from app.db.models import Call, Organization, PhoneNumber, UsageRecord, VoiceAge
 from app.db.session import get_db
 from app.integrations.retell.signatures import verify_retell_signature
 from app.services.billing import live_telephony_allowed
+from app.services.call_analysis import apply_call_analysis
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
@@ -210,8 +211,9 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
             duration = _duration_seconds(call_obj)
             call.status = "ended" if event_type == "call_ended" else "analyzed"
             call.ended_at = datetime.now(UTC)
-            call.duration_seconds = duration
-            call.billable_seconds = duration
+            if duration > 0 or call.duration_seconds is None:
+                call.duration_seconds = duration
+                call.billable_seconds = duration
             if event_type == "call_ended" and duration >= 0:
                 existing_usage = await db.scalar(
                     select(UsageRecord).where(UsageRecord.call_id == call.id)
@@ -231,6 +233,8 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
                         )
                     )
                     # Deterministic identifier overwrite: usage_records.id after flush
+            if event_type == "call_analyzed":
+                await apply_call_analysis(db, call, call_obj if isinstance(call_obj, dict) else {})
     try:
         await db.flush()
     except IntegrityError:

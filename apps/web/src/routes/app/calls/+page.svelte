@@ -1,55 +1,62 @@
 <script lang="ts">
-  import { displayPhone, formatDuration, formatWhen, titleCase } from '$lib/format';
+  import { displayPhone, formatDuration, formatWhen, statusTone, titleCase } from '$lib/format';
   let { data } = $props();
 </script>
 
 <svelte:head><title>Calls · ServiceLine AI</title></svelte:head>
 
-<h1 class="text-2xl font-bold tracking-tight">Calls</h1>
-<p class="mt-2 text-sm text-slate-600">
-  Inbound and outbound conversations handled by your AI receptionist.
-</p>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight">Calls</h1>
+    <p class="mt-1 text-sm text-slate-600">Conversations on your ServiceLine number.</p>
+  </div>
+</div>
 
 {#if data.loadError}
-  <p class="mt-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">{data.loadError}</p>
+  <p class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{data.loadError}</p>
 {/if}
 
 {#if !data.loadError && data.items.length === 0}
-  <div class="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-    <p class="font-medium text-slate-800">No calls yet</p>
-    <p class="mt-2 text-sm text-slate-600">
-      When someone dials your ServiceLine number, the conversation will show up here.
+  <div class="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+    <p class="text-lg font-semibold text-slate-900">Waiting for your first call</p>
+    <p class="mx-auto mt-2 max-w-md text-sm text-slate-600">
+      When someone dials your number, the conversation will show up here with the caller and outcome.
     </p>
   </div>
 {:else if data.items.length > 0}
-  <div class="mt-6 overflow-x-auto rounded-xl border border-[var(--line)] bg-white shadow-sm">
-    <table class="min-w-full text-left text-sm">
-      <thead class="border-b border-[var(--line)] bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-        <tr>
-          <th class="px-4 py-3 font-medium">When</th>
-          <th class="px-4 py-3 font-medium">From</th>
-          <th class="px-4 py-3 font-medium">Status</th>
-          <th class="px-4 py-3 font-medium">Duration</th>
-          <th class="px-4 py-3 font-medium">Intent</th>
-          <th class="px-4 py-3 font-medium"></th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each data.items as call}
-          <tr class="border-b border-[var(--line)] last:border-0 hover:bg-slate-50/80">
-            <td class="px-4 py-3 whitespace-nowrap text-slate-700">{formatWhen(call.started_at)}</td>
-            <td class="px-4 py-3 font-medium text-slate-900">{displayPhone(call.from)}</td>
-            <td class="px-4 py-3">{titleCase(call.status)}</td>
-            <td class="px-4 py-3">{formatDuration(call.duration_seconds)}</td>
-            <td class="px-4 py-3 text-slate-600">{titleCase(call.intent)}</td>
-            <td class="px-4 py-3 text-right">
-              <a class="font-medium text-teal-800 hover:underline" href={`/app/calls/${call.id}`}>
-                View
-              </a>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  <ul class="mt-6 space-y-3">
+    {#each data.items as call}
+      <li>
+        <a
+          class="block rounded-2xl border border-[var(--line)] bg-white p-4 shadow-sm transition hover:border-teal-300 hover:shadow-md"
+          href={`/app/calls/${call.id}`}
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-base font-semibold text-slate-900">
+                {call.contact_name || displayPhone(call.from)}
+              </p>
+              {#if call.contact_name}
+                <p class="mt-0.5 text-sm text-slate-500">{displayPhone(call.from)}</p>
+              {/if}
+              <p class="mt-2 text-sm text-slate-600">{formatWhen(call.started_at)}</p>
+            </div>
+            <div class="flex flex-col items-end gap-2">
+              <span class="rounded-full px-2.5 py-1 text-xs font-semibold {statusTone(call.status)}">
+                {titleCase(call.status)}
+              </span>
+              <p class="text-sm text-slate-500">{formatDuration(call.duration_seconds)}</p>
+            </div>
+          </div>
+          {#if call.intent || call.urgency}
+            <p class="mt-3 text-sm text-slate-600">
+              {#if call.intent}{titleCase(call.intent)}{/if}
+              {#if call.intent && call.urgency} · {/if}
+              {#if call.urgency}{titleCase(call.urgency)}{/if}
+            </p>
+          {/if}
+        </a>
+      </li>
+    {/each}
+  </ul>
 {/if}

@@ -5,8 +5,82 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.db.models import Call, Organization, PhoneNumber, UsageRecord, WebhookEvent
+from app.db.models import Call, CallAnalysis, Organization, PhoneNumber, UsageRecord, WebhookEvent
 from app.integrations.retell.signatures import sign_retell_body
+from app.services.call_analysis import extract_analysis_fields
+
+
+def test_extract_analysis_infers_intent_when_custom_missing() -> None:
+    fields = extract_analysis_fields(
+        {
+            "transcript": "Agent: How can I help?\nUser: My air conditioner is broken.",
+            "call_analysis": {
+                "call_summary": "Caller scheduled a repair for their air conditioner and booked an appointment for August 24th at 8:30 AM Central Time.",
+                "user_sentiment": "Positive",
+                "custom_analysis_data": {},
+            },
+        }
+    )
+    assert fields["intent"] == "repair"
+    assert fields["urgency"] == "routine"
+    assert fields["outcome"] == "booked"
+    assert fields["summary"]
+    assert "agent collected" not in fields["summary"].lower()
+    assert "repair" in fields["summary"].lower() or "air conditioner" in fields["summary"].lower()
+
+
+@pytest.mark.asyncio
+async def test_call_analyzed_persists_intent_and_transcript(client, db) -> None:
+    org = Organization(name="Analyze Co", slug=f"analyze-{uuid4().hex[:6]}", status="active")
+    db.add(org)
+    await db.flush()
+    provider_call_id = f"call_an_{uuid4().hex}"
+    call = Call(
+        organization_id=org.id,
+        provider_call_id=provider_call_id,
+        correlation_id=str(uuid4()),
+        status="ended",
+        transcript_permitted=True,
+    )
+    db.add(call)
+    await db.commit()
+
+    body = json.dumps(
+        {
+            "event": "call_analyzed",
+            "call": {
+                "call_id": provider_call_id,
+                "duration_ms": 90000,
+                "transcript": "User: I need a furnace repair today.",
+                "call_analysis": {
+                    "call_summary": "Caller needs urgent furnace repair.",
+                    "user_sentiment": "Neutral",
+                    "custom_analysis_data": {
+                        "intent": "repair",
+                        "urgency": "urgent",
+                        "outcome": "callback",
+                    },
+                },
+            },
+        }
+    )
+    sig = sign_retell_body(body, get_settings().retell_api_key or "test_retell_key")
+    res = await client.post(
+        "/api/v1/webhooks/retell",
+        content=body,
+        headers={"x-retell-signature": sig, "content-type": "application/json"},
+    )
+    assert res.status_code == 200
+    await db.refresh(call)
+    assert call.status == "analyzed"
+    assert call.intent == "repair"
+    assert call.urgency == "urgent"
+    assert call.outcome == "callback"
+    analysis = await db.scalar(select(CallAnalysis).where(CallAnalysis.call_id == call.id))
+    assert analysis is not None
+    assert analysis.summary
+    assert analysis.transcript_stored is True
+    assert "furnace" in (analysis.structured or {}).get("transcript", "")
 
 
 @pytest.mark.asyncio

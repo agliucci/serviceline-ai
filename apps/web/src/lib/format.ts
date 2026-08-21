@@ -35,3 +35,17 @@ export function titleCase(value: string | null | undefined): string {
   if (!value) return '—';
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+export function statusTone(status: string | null | undefined): string {
+  const s = (status || '').toLowerCase();
+  if (['confirmed', 'active', 'analyzed', 'ended', 'synced', 'sent', 'granted'].includes(s)) {
+    return 'bg-teal-50 text-teal-900';
+  }
+  if (['failed', 'error', 'canceled', 'denied', 'lost'].includes(s)) {
+    return 'bg-red-50 text-red-800';
+  }
+  if (['started', 'in_progress', 'pending', 'incomplete', 'test'].includes(s)) {
+    return 'bg-amber-50 text-amber-900';
+  }
+  return 'bg-slate-100 text-slate-700';
+}

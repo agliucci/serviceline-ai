@@ -76,3 +76,19 @@ Webhook URLs (use your stable `PUBLIC_API_BASE`):
 
 Flow spec in repo: `config/retell/flow-specification/receptionist.yaml`  
 Simulations: `python scripts/retell_simulations.py` (uses the same API key; may incur Retell usage).
+
+## Post-call analysis (required for intent / urgency)
+
+On the Retell agent → **Post-Call Analysis**, include enums from
+`config/retell/analysis-schema/call-outcome.json`:
+
+- `intent` (enum)
+- `urgency` (enum)
+- `outcome` (enum)
+- `booked` (boolean)
+
+Plus contact fields (`first_name`, `last_name`, `email`, `phone`, `address`).
+
+`call_analyzed` webhooks include `call.call_analysis`. The API persists summary, intent,
+urgency, outcome, and transcript (never recording URLs). Call detail fetches a short-lived
+recording link from Retell when available.

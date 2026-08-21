@@ -61,20 +61,37 @@
 
 <svelte:head><title>Onboarding · ServiceLine AI</title></svelte:head>
 
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">Get set up</h1>
+  <p class="mt-1 text-sm text-slate-600">
+    Tell us about your HVAC company. Progress saves automatically — leave anytime and come back.
+  </p>
+  <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-200">
+    <div
+      class="h-full rounded-full bg-teal-700 transition-all"
+      style={`width: ${(Math.min(currentStep, 20) / 20) * 100}%`}
+    ></div>
+  </div>
+  <p class="mt-2 text-xs text-slate-500">
+    Step {currentStep} of 20 ·
+    <span class="font-semibold text-teal-900">{onboarding?.status ?? data.organization?.status ?? 'incomplete'}</span>
+  </p>
+</div>
+
 {#if data.apiError || data.loadError}
-  <p class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+  <p class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
     {data.apiError || data.loadError}
   </p>
 {/if}
 
 {#if form?.message}
-  <p class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">{form.message}</p>
+  <p class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{form.message}</p>
 {/if}
 
 {#if form?.ok}
-  <p class="mb-4 rounded border border-teal-300 bg-teal-50 p-3 text-sm text-teal-950">
+  <p class="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
     {#if form.status === 'test'}
-      Activated. Status is now <strong>test</strong> (not live phone service yet).
+      You’re in test mode — ready to try calls before going fully live.
     {:else}
       Saved. You can leave and come back anytime.
     {/if}
@@ -82,27 +99,27 @@
 {/if}
 
 {#if message}
-  <p class="mb-4 rounded border border-slate-300 bg-slate-50 p-3 text-sm">{message}</p>
+  <p class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">{message}</p>
 {/if}
 
-<div class="grid gap-6 lg:grid-cols-[16rem_1fr]">
-  <aside class="rounded border border-slate-200 bg-white p-3">
-    <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Steps</p>
-    <ol class="space-y-1 text-sm">
+<div class="grid gap-6 lg:grid-cols-[15rem_1fr]">
+  <aside class="h-fit rounded-2xl border border-[var(--line)] bg-white p-3 shadow-sm">
+    <p class="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Steps</p>
+    <ol class="max-h-[28rem] space-y-0.5 overflow-y-auto text-sm">
       {#each steps as s}
         <li>
           <form method="post" action="?/goto" use:enhance={() => { busy = true; return async ({ update }) => { busy = false; await update({ invalidateAll: true }); }; }}>
             <input type="hidden" name="step" value={s.number} />
             <button
               type="submit"
-              class="w-full rounded px-2 py-1.5 text-left {s.number === currentStep
+              class="w-full rounded-lg px-2 py-1.5 text-left {s.number === currentStep
                 ? 'bg-teal-800 text-white'
                 : s.number < currentStep
                   ? 'text-teal-900 hover:bg-teal-50'
                   : 'text-slate-600 hover:bg-slate-50'}"
               disabled={busy}
             >
-              <span class="mr-1 tabular-nums">{s.number}.</span>
+              <span class="mr-1 tabular-nums opacity-70">{s.number}</span>
               {s.title}
               {#if wizardState[s.id]}
                 <span class="float-right text-xs opacity-70">✓</span>
@@ -114,13 +131,9 @@
     </ol>
   </aside>
 
-  <section class="rounded border border-slate-200 bg-white p-6">
-    <p class="text-sm text-slate-500">
-      Step {currentStep} of 20 · Status:
-      <span class="font-semibold text-teal-900">{onboarding?.status ?? data.organization?.status ?? 'incomplete'}</span>
-    </p>
-    <h1 class="mt-1 text-2xl font-bold">{stepMeta?.title ?? 'Onboarding'}</h1>
-    <p class="mt-2 text-sm text-slate-600">Progress is saved on the server. You can leave and resume.</p>
+  <section class="rounded-2xl border border-[var(--line)] bg-white p-6 shadow-sm">
+    <h2 class="text-xl font-semibold tracking-tight">{stepMeta?.title ?? 'Onboarding'}</h2>
+    <p class="mt-1 text-sm text-slate-600">Fill in what you can now. You can edit later.</p>
 
     <form
       class="mt-6 max-w-xl space-y-4"
@@ -134,13 +147,11 @@
         message = '';
         return async ({ result, update }) => {
           busy = false;
-          // reset advance default for next submit
           const adv = document.querySelector('input[name=advance]') as HTMLInputElement | null;
           if (adv) adv.value = '1';
           if (result.type === 'failure') {
             message = String(result.data?.message ?? 'Save failed');
           }
-          // Refresh layout so sidebar company name + status update
           await update({ invalidateAll: true });
         };
       }}
@@ -256,8 +267,8 @@
             {/each}
           </select>
         </label>
-        <label class="block text-sm font-medium">Preferred voice ID (Retell)
-          <input class="mt-1 w-full rounded border p-2" name="voice_id" value={String(saved.voice_id ?? '')} placeholder="Set after Retell account" />
+        <label class="block text-sm font-medium">Preferred voice
+          <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="voice_id" value={String(saved.voice_id ?? '')} placeholder="Leave blank to use the default" />
         </label>
       {:else if stepId === 'ai_disclosure'}
         <label class="flex items-center gap-2 text-sm">
@@ -284,29 +295,37 @@
           <textarea class="mt-1 w-full rounded border p-2" name="knowledge_notes" rows="6">{String(saved.knowledge_notes ?? '')}</textarea>
         </label>
       {:else if stepId === 'simulations'}
-        <p class="text-sm text-slate-600">Retell simulation cases live in the repo (<code>config/retell/test-cases</code>). Running them needs a Retell API key.</p>
+        <p class="text-sm text-slate-600">
+          Before going live we run safety checks on the agent (emergencies, service area, no fake bookings).
+        </p>
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" name="simulations_acknowledged" value="true" checked={boolVal(saved.simulations_acknowledged)} />
-          I understand simulations run before publishing a live agent
+          I understand quality checks run before publishing a live agent
         </label>
       {:else if stepId === 'test_call'}
-        <p class="text-sm text-slate-600">A live test call requires Retell and a provisioned number. You can skip for now and return later.</p>
+        <p class="text-sm text-slate-600">
+          Call your ServiceLine number when it’s ready and note anything that should change.
+        </p>
         <label class="block text-sm font-medium">Notes from your test call
-          <textarea class="mt-1 w-full rounded border p-2" name="test_call_notes" rows="3">{String(saved.test_call_notes ?? '')}</textarea>
+          <textarea class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="test_call_notes" rows="3">{String(saved.test_call_notes ?? '')}</textarea>
         </label>
       {:else if stepId === 'subscription'}
-        <p class="text-sm text-slate-600">Stripe Checkout comes next once test price IDs are in <code>.env</code>. Choose a planned tier for now.</p>
+        <p class="text-sm text-slate-600">
+          Billing is managed under Billing. Pick the plan you expect to use so we can set you up correctly.
+        </p>
         <label class="block text-sm font-medium">Planned plan
-          <select class="mt-1 w-full rounded border p-2" name="planned_plan">
-            {#each ['starter','growth','pro'] as plan}
-              <option value={plan} selected={plan === (saved.planned_plan ?? 'starter')}>{plan}</option>
+          <select class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="planned_plan">
+            {#each [['starter','Starter'],['growth','Growth'],['pro','Pro']] as [plan, label]}
+              <option value={plan} selected={plan === (saved.planned_plan ?? 'starter')}>{label}</option>
             {/each}
           </select>
         </label>
       {:else if stepId === 'phone_number'}
-        <p class="text-sm text-slate-600">We will not purchase a phone number unless you explicitly allow it. Leave blank for now.</p>
+        <p class="text-sm text-slate-600">
+          We will not buy a phone number unless you ask us to. You can keep using a forwarded business line for now.
+        </p>
         <label class="block text-sm font-medium">Existing number to forward later (optional)
-          <input class="mt-1 w-full rounded border p-2" name="existing_number" value={String(saved.existing_number ?? '')} />
+          <input class="mt-1 w-full rounded-lg border border-slate-300 p-2.5" name="existing_number" value={String(saved.existing_number ?? '')} />
         </label>
       {:else if stepId === 'launch_checklist'}
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_hours" checked={boolVal(saved.check_hours)} /> Hours look correct</label>
@@ -314,7 +333,9 @@
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_transfers" checked={boolVal(saved.check_transfers)} /> Transfer numbers reviewed</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_pricing" checked={boolVal(saved.check_pricing)} /> Pricing language reviewed</label>
       {:else if stepId === 'activate'}
-        <p class="text-sm text-slate-600">Activation here marks the org as <strong>test</strong> mode — not live customer telephony until Retell + billing are connected.</p>
+        <p class="text-sm text-slate-600">
+          This turns on <strong>test mode</strong> for your company so you can try the receptionist before full live launch.
+        </p>
         <input type="hidden" name="activate" value="true" />
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_reviewed_emergency" value="true" required /> I reviewed the emergency script</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="check_reviewed_disclosure" value="true" required /> I reviewed AI / recording disclosure</label>
@@ -324,12 +345,12 @@
       {/if}
 
       <div class="flex flex-wrap gap-3 pt-2">
-        <button class="rounded bg-teal-800 px-4 py-2 text-white disabled:opacity-50" type="submit" disabled={busy}>
-          {currentStep >= 20 ? 'Save & activate test mode' : 'Save and continue'}
+        <button class="rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50" type="submit" disabled={busy}>
+          {currentStep >= 20 ? 'Finish setup' : 'Save and continue'}
         </button>
         {#if currentStep < 20}
           <button
-            class="rounded border border-slate-300 px-4 py-2 text-slate-800"
+            class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm text-slate-800"
             type="submit"
             disabled={busy}
             onclick={(e) => {
@@ -338,7 +359,7 @@
               if (advance) advance.value = '0';
             }}
           >
-            Save without advancing
+            Save for later
           </button>
         {/if}
       </div>
