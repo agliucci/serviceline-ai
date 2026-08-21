@@ -51,13 +51,13 @@
     </main>
   </div>
 {:else}
-  <div class="app-shell min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
+  <div class="min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
     <div class="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-[15rem_1fr] md:px-6">
       <nav
-        class="h-fit rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+        class="h-fit rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-[var(--text)]"
         aria-label="Dashboard"
       >
-        <p class="text-base font-semibold tracking-tight">{branding.productName}</p>
+        <p class="text-base font-semibold tracking-tight text-[var(--text)]">{branding.productName}</p>
         {#if data.organization}
           <p class="mt-1 text-xs font-medium text-[var(--text-muted)]">{data.organization.name}</p>
           <p class="mt-1 text-xs text-[var(--text-muted)]">

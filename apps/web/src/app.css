@@ -244,15 +244,3 @@ a {
     scroll-behavior: auto;
   }
 }
-
-/* Authenticated app shell — same brand family, light workspace */
-.app-shell {
-  --ink: #071019;
-  --paper: #f3f6f8;
-  --line: #d7e0e8;
-  --signal: #0f766e;
-  background: var(--paper);
-  color: var(--ink);
-  min-height: 100vh;
-  font-family: var(--font-sans);
-}
