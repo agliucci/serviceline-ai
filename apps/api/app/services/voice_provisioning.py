@@ -170,6 +170,94 @@ def _apply_greeting_to_nodes(nodes: list[Any], greeting: str | None) -> list[Any
     return out
 
 
+_EMAIL_REQUIRED_RULE = (
+    "CRITICAL — Email is required before leaving this step:\n"
+    "- You MUST ask for their email. Never skip it.\n"
+    "- Do not ask the next question until they give an email with an @.\n"
+    "- If they try to skip, say you need an email for the appointment confirmation, then ask again.\n"
+    "- Spell the email back and confirm it before continuing.\n"
+)
+
+
+def _harden_email_collection(payload: dict[str, Any]) -> dict[str, Any]:
+    """Make intake nodes insist on collecting caller email before transitioning."""
+    nodes = payload.get("nodes")
+    if not isinstance(nodes, list):
+        return payload
+
+    def harden_text(text: str) -> str:
+        if "best email" not in text.lower() and "email for your appointment" not in text.lower():
+            return text
+        if "CRITICAL — Email is required" in text:
+            return text
+        replaced = text.replace(
+            '5. Ask: "What\'s the best email for your appointment confirmation?" Wait for their answer.',
+            '5. REQUIRED — Ask: "What\'s the best email for your appointment confirmation?" '
+            "Wait for their answer. Do not continue until you have an email with an @. "
+            "Repeat the email back to confirm.",
+        )
+        return replaced.rstrip() + "\n\n" + _EMAIL_REQUIRED_RULE
+
+    new_nodes: list[Any] = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            new_nodes.append(node)
+            continue
+        cloned = dict(node)
+        instruction = cloned.get("instruction")
+        if isinstance(instruction, dict) and isinstance(instruction.get("text"), str):
+            cloned["instruction"] = {
+                **instruction,
+                "text": harden_text(instruction["text"]),
+            }
+        edges = []
+        for edge in cloned.get("edges") or []:
+            if not isinstance(edge, dict):
+                edges.append(edge)
+                continue
+            e = dict(edge)
+            tc = dict(e.get("transition_condition") or {})
+            prompt = str(tc.get("prompt") or "")
+            if "email" in prompt.lower() and "never proceed without email" not in prompt.lower():
+                tc["prompt"] = (
+                    prompt
+                    + " — email address with @ must have been spoken and confirmed; never proceed without email"
+                )
+                e["transition_condition"] = tc
+            edges.append(e)
+        if edges:
+            cloned["edges"] = edges
+        new_nodes.append(cloned)
+    payload["nodes"] = new_nodes
+
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        new_tools: list[Any] = []
+        for tool in tools:
+            if not isinstance(tool, dict) or tool.get("name") != "save_lead":
+                new_tools.append(tool)
+                continue
+            t = dict(tool)
+            params = dict(t.get("parameters") or {})
+            props = dict(params.get("properties") or {})
+            props.setdefault(
+                "email",
+                {
+                    "type": "string",
+                    "description": "Caller email address (required for confirmations)",
+                },
+            )
+            params["properties"] = props
+            req = list(params.get("required") or [])
+            if "email" not in req:
+                req.append("email")
+            params["required"] = req
+            t["parameters"] = params
+            new_tools.append(t)
+        payload["tools"] = new_tools
+    return payload
+
+
 def _flow_to_create_kwargs(flow: Any) -> dict[str, Any]:
     raw = flow.model_dump(exclude_none=True) if hasattr(flow, "model_dump") else dict(flow)
     drop = {
@@ -204,6 +292,7 @@ def _clone_conversation_flow_for_org(
     )
     if isinstance(create_kwargs.get("nodes"), list):
         create_kwargs["nodes"] = _apply_greeting_to_nodes(create_kwargs["nodes"], greeting)
+    create_kwargs = _harden_email_collection(create_kwargs)
     created = client.conversation_flow.create(**create_kwargs)
     flow_id = getattr(created, "conversation_flow_id", None)
     if not flow_id:
@@ -227,6 +316,7 @@ def rebrand_conversation_flow(
     )
     if isinstance(payload.get("nodes"), list):
         payload["nodes"] = _apply_greeting_to_nodes(payload["nodes"], greeting)
+    payload = _harden_email_collection(payload)
     # update API accepts a subset; pass nodes + global_prompt at minimum
     update_kwargs: dict[str, Any] = {
         k: payload[k]
