@@ -1,30 +1,29 @@
 <script lang="ts">
   import '../app.css';
-  import { branding } from '$lib/branding';
+  import { page } from '$app/stores';
+  import MarketingNav from '$lib/marketing/MarketingNav.svelte';
+  import MarketingFooter from '$lib/marketing/MarketingFooter.svelte';
+
   let { children } = $props();
+
+  const isAppShell = $derived(
+    $page.url.pathname.startsWith('/app') || $page.url.pathname.startsWith('/platform')
+  );
 </script>
 
-<a class="sr-only focus:not-sr-only focus:absolute focus:p-2" href="#main">Skip to content</a>
-<header class="border-b border-slate-200 bg-white">
-  <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-    <a href="/" class="font-semibold text-teal-800">{branding.productName}</a>
-    <nav class="flex gap-4 text-sm" aria-label="Primary">
-      <a href="/product" class="hover:underline">Product</a>
-      <a href="/pricing" class="hover:underline">Pricing</a>
-      <a href="/security" class="hover:underline">Security</a>
-      <a href="/signin" class="hover:underline">Sign in</a>
-      <a href="/signup" class="rounded bg-teal-800 px-3 py-1 text-white">Start</a>
-    </nav>
-  </div>
-</header>
-<main id="main" class="mx-auto max-w-6xl px-4 py-8">
+<a
+  class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-black"
+  href="#main">Skip to content</a
+>
+
+{#if isAppShell}
   {@render children()}
-</main>
-<footer class="border-t border-slate-200 py-8 text-sm text-slate-600">
-  <div class="mx-auto flex max-w-6xl flex-wrap gap-4 px-4">
-    <span>{branding.legalEntity}</span>
-    <a href="/terms" class="underline">Terms (template)</a>
-    <a href="/privacy" class="underline">Privacy (template)</a>
-    <a href="/status" class="underline">Status</a>
+{:else}
+  <div class="min-h-screen bg-[var(--bg-deep)] text-[var(--text)]">
+    <MarketingNav />
+    <main id="main" class="pt-[var(--nav-h)]">
+      {@render children()}
+    </main>
+    <MarketingFooter />
   </div>
-</footer>
+{/if}

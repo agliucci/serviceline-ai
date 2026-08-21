@@ -1,14 +1,258 @@
 @import "tailwindcss";
 
+/* ServiceLine marketing system — deep navy + electric blue + signal green */
 :root {
-  --color-bg: #f8fafc;
-  --color-ink: #0f172a;
-  --color-accent: #0f766e;
+  --bg-deep: #071019;
+  --bg-elevated: #0d1823;
+  --bg-secondary: #122231;
+  --text: #f4f7f8;
+  --text-muted: #9aaab7;
+  --border: rgba(255, 255, 255, 0.09);
+  --blue: #4ca7ff;
+  --green: #57d99a;
+  --warm: #ffbf69;
+  --critical: #ff7272;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --nav-h: 4.25rem;
+}
+
+@theme {
+  --font-family-sans: var(--font-sans);
+  --font-family-serif: var(--font-serif);
+  --font-family-mono: var(--font-mono);
+  --color-bg-deep: var(--bg-deep);
+  --color-bg-elevated: var(--bg-elevated);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-blue: var(--blue);
+  --color-green: var(--green);
+  --color-warm: var(--warm);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font-family: ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--blue) 40%, transparent);
+  color: white;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.mkt-container {
+  width: min(1120px, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+.mkt-container-wide {
+  width: min(1280px, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+@media (min-width: 1400px) {
+  .mkt-container-wide {
+    width: min(1360px, calc(100% - 3rem));
+  }
+}
+
+.mkt-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7ec2ff;
+}
+
+.mkt-h1 {
+  font-size: clamp(2.5rem, 5.5vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+
+.mkt-h2 {
+  font-size: clamp(1.85rem, 3.4vw, 3rem);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+.mkt-lead {
+  font-size: clamp(1.05rem, 1.5vw, 1.2rem);
+  line-height: 1.55;
+  color: var(--text-muted);
+  max-width: 36rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 0.85rem 1.35rem;
+  transition:
+    background 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  background: var(--blue);
+  color: #061018;
+  border: 1px solid transparent;
+}
+
+.btn-primary:hover {
+  background: #6bb8ff;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-secondary:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.btn-warm {
+  background: var(--warm);
+  color: #1a1208;
+  border: 1px solid transparent;
+}
+
+.btn-warm:hover {
+  background: #ffd08a;
+}
+
+.surface {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.surface-soft {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+}
+
+.status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(87, 217, 154, 0.18);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Prefer intersection reveal over page-load opacity animations — load-time
+   fill-mode:both can leave marketing copy invisible when animations are paused. */
+.anim-rise,
+.anim-rise-1,
+.anim-rise-2,
+.anim-rise-3 {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.wave-bar {
+  transform-origin: bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wave-bar {
+    animation: wave 1.1s ease-in-out infinite;
+  }
+}
+
+.reveal-on-scroll {
+  /* Always readable — never gate marketing content on IntersectionObserver. */
+  opacity: 1;
+  transform: none;
+}
+
+.reveal-on-scroll.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Authenticated app shell — same brand family, light workspace */
+.app-shell {
+  --ink: #071019;
+  --paper: #f3f6f8;
+  --line: #d7e0e8;
+  --signal: #0f766e;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  font-family: var(--font-sans);
 }

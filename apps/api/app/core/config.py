@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.branding import product_name
+
+# Root .env must win over stale shell exports like SUPABASE_URL=http://localhost:54321
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+load_dotenv(_REPO_ROOT / ".env", override=True)
+load_dotenv(Path.cwd() / ".env", override=True)
 
 
 class Settings(BaseSettings):
@@ -46,10 +53,13 @@ class Settings(BaseSettings):
     calcom_api_key: str = ""
     calcom_api_version: str = "2024-09-04"
     calcom_webhook_secret: str = ""
+    # Numeric Cal.com event type id used when voice tools omit resource_key.
+    calcom_default_event_type_id: str = ""
 
     jobber_client_id: str = ""
     jobber_client_secret: str = ""
-    jobber_redirect_uri: str = "http://localhost:5173/integrations/jobber/callback"
+    # Must be HTTPS for Jobber. Local http://localhost is rejected — use PUBLIC_API_BASE tunnel.
+    jobber_redirect_uri: str = "https://localhost/api/v1/integrations/jobber/callback"
     jobber_api_base: str = "https://api.getjobber.com"
     jobber_graphql_version: str = "2025-04-16"
 
@@ -59,6 +69,7 @@ class Settings(BaseSettings):
     stripe_api_version: str = "2025-10-29.clover"
     stripe_price_base_monthly: str = ""
     stripe_meter_event_name: str = "billable_voice_seconds"
+    stripe_customer_portal_configuration_id: str = ""
     stripe_billing_grace_days: int = 3
 
     twilio_account_sid: str = ""

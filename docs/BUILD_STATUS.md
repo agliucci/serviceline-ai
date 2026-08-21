@@ -1,7 +1,14 @@
 # ServiceLine AI — Build Status
 
-**Updated:** 18 August 2026  
-**Workspace:** `/Users/agliucci/Projects/serviceline-ai`
+**Updated:** 21 August 2026
+
+## Recent
+
+- Jobber OAuth connected for Agliucci9 HVAC (account **Test**).
+- After confirmed Cal.com booking: outbox topic `jobber.sync_appointment` → find/create Jobber client → `requestCreate` with assessment schedule.
+- Live smoke sync + phone booking (Ronaldo Messi) synced to Jobber.
+- Stripe **test** Checkout + Portal + webhooks live; Agliucci9 billing_accounts status **active** (`cus_V7CaqKcEcEP3tz` / `sub_1U6yBnQpHmQ2mZiOkgiYwXt5`). Period read from subscription items (API 2025-10-29.clover).
+- Meter usage submit still deferred.
 
 ## Commands executed
 

@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -28,6 +29,23 @@ async def _require_retell(request: Request) -> bytes:
         if settings.app_env in {"staging", "production"} or settings.retell_api_key:
             raise HTTPException(status_code=401, detail="Unauthorized")
     return raw
+
+
+def _as_dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _duration_seconds(call_obj: dict) -> int:
+    raw_ms = call_obj.get("duration_ms")
+    raw_s = call_obj.get("duration")
+    try:
+        if raw_ms is not None and str(raw_ms).strip() != "":
+            return max(0, int(raw_ms) // 1000)
+        if raw_s is not None and str(raw_s).strip() != "":
+            return max(0, int(raw_s))
+    except (TypeError, ValueError):
+        return 0
+    return 0
 
 
 @router.post("/retell/inbound")
@@ -97,14 +115,28 @@ async def retell_inbound(request: Request, db: AsyncSession = Depends(get_db)) -
 @router.post("/retell")
 async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
     raw = await _require_retell(request)
-    payload = json.loads(raw.decode("utf-8"))
-    event_type = payload.get("event") or payload.get("event_type") or "unknown"
-    call_obj = payload.get("call") or payload
-    provider_event_id = str(
-        payload.get("event_id") or call_obj.get("call_id") or ""
-    ) + ":" + event_type
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid JSON") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON object")
+
+    event_type = str(payload.get("event") or payload.get("event_type") or "unknown")
+    call_obj = _as_dict(payload.get("call")) or payload
     event_hash = hashlib.sha256(raw).hexdigest()
-    existing = await db.scalar(select(WebhookEvent).where(WebhookEvent.event_hash == event_hash))
+    call_key = str(payload.get("event_id") or call_obj.get("call_id") or "")
+    # Retell dashboard "Test" often reuses the same call_id with a mutated body.
+    # Prefer stable provider ids when call_id exists; otherwise include hash so
+    # empty/test events do not collide on the unique (provider, provider_event_id) index.
+    provider_event_id = f"{call_key}:{event_type}" if call_key else f"{event_hash[:16]}:{event_type}"
+
+    existing = await db.scalar(
+        select(WebhookEvent).where(
+            WebhookEvent.provider == "retell",
+            (WebhookEvent.event_hash == event_hash) | (WebhookEvent.provider_event_id == provider_event_id),
+        )
+    )
     if existing:
         return {"ok": True, "duplicate": True}
 
@@ -121,11 +153,61 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
     )
     db.add(row)
 
-    call = await db.scalar(select(Call).where(Call.provider_call_id == call_obj.get("call_id")))
+    call = None
+    provider_call_id = call_obj.get("call_id")
+    if provider_call_id:
+        call = await db.scalar(select(Call).where(Call.provider_call_id == provider_call_id))
+
+    # Web test calls never hit /inbound — create the Call from agent_id so tools can resolve tenant.
+    # Phone calls: prefer the DID (to_number) so shared agents cannot attach to the wrong org.
+    if call is None and provider_call_id and event_type == "call_started":
+        to_number = call_obj.get("to_number")
+        number = None
+        if to_number:
+            number = await db.scalar(select(PhoneNumber).where(PhoneNumber.e164 == to_number))
+        agent = None
+        organization_id = None
+        location_id = None
+        phone_number_id = None
+        if number is not None and number.status in {"active", "pending"}:
+            organization_id = number.organization_id
+            location_id = number.location_id
+            phone_number_id = number.id
+            agent = await db.scalar(
+                select(VoiceAgent).where(
+                    VoiceAgent.organization_id == number.organization_id,
+                    VoiceAgent.status.in_(["published", "test"]),
+                )
+            )
+        if organization_id is None:
+            agent_id = str(call_obj.get("agent_id") or "")
+            if agent_id:
+                agent = await db.scalar(
+                    select(VoiceAgent).where(VoiceAgent.provider_agent_id == agent_id)
+                )
+            if agent is not None:
+                organization_id = agent.organization_id
+                location_id = agent.location_id
+        if organization_id is not None:
+            call = Call(
+                organization_id=organization_id,
+                location_id=location_id,
+                phone_number_id=phone_number_id,
+                voice_agent_id=agent.id if agent else None,
+                provider_call_id=str(provider_call_id),
+                from_e164=call_obj.get("from_number"),
+                to_e164=call_obj.get("to_number"),
+                status="started",
+                started_at=datetime.now(UTC),
+                correlation_id=str(uuid4()),
+                recording_enabled=False,
+            )
+            db.add(call)
+
     if call is not None:
         row.organization_id = call.organization_id
         if event_type in {"call_ended", "call_analyzed"}:
-            duration = int(call_obj.get("duration_ms") or 0) // 1000 or int(call_obj.get("duration") or 0)
+            duration = _duration_seconds(call_obj)
             call.status = "ended" if event_type == "call_ended" else "analyzed"
             call.ended_at = datetime.now(UTC)
             call.duration_seconds = duration
@@ -149,7 +231,12 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
                         )
                     )
                     # Deterministic identifier overwrite: usage_records.id after flush
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        return {"ok": True, "duplicate": True}
+
     usage = await db.scalar(select(UsageRecord).where(UsageRecord.call_id == call.id)) if call else None
     if usage is not None:
         usage.stripe_meter_identifier = str(usage.id)
@@ -157,3 +244,26 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
     row.processed_at = datetime.now(UTC)
     await db.commit()
     return {"ok": True}
+
+
+@router.post("/stripe")
+async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
+    """Signed Stripe webhooks. Tenant from metadata / customer mapping — never from query params."""
+    raw = await request.body()
+    settings = get_settings()
+    if not (settings.stripe_webhook_secret or "").strip():
+        raise HTTPException(status_code=503, detail="Stripe webhooks not configured")
+    try:
+        from app.integrations.stripe.client import construct_event
+
+        event = construct_event(raw, request.headers.get("stripe-signature"), settings)
+    except Exception as exc:  # noqa: BLE001 — signature failures → 401
+        raise HTTPException(status_code=401, detail="Unauthorized") from exc
+
+    from app.services.stripe_webhooks import process_stripe_event
+
+    # stripe.Event behaves like a dict
+    payload = event.to_dict() if hasattr(event, "to_dict") else dict(event)
+    result = await process_stripe_event(db, payload)
+    await db.commit()
+    return {"ok": True, **result}

@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_principal
+from app.api.onboarding import ensure_auth_user
 from app.core.security import Principal
 from app.db.models import (
     AuditLog,
@@ -50,8 +51,10 @@ async def create_org(
     db: AsyncSession = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> dict:
+    await ensure_auth_user(db, principal.user_id, principal.email)
     org = Organization(id=uuid4(), name=body.name, slug=_slug(body.name), time_zone=body.time_zone)
     db.add(org)
+    await db.flush()
     db.add(
         OrganizationMembership(
             organization_id=org.id, user_id=principal.user_id, role="owner", status="active"

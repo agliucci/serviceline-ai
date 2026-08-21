@@ -14,14 +14,20 @@ def product_slug() -> str:
 
 
 def support_email() -> str:
-    return os.environ.get("PUBLIC_SUPPORT_EMAIL", "support@example.com")
+    """Empty when unset or still a launch placeholder — do not expose on public pages."""
+    value = os.environ.get("PUBLIC_SUPPORT_EMAIL", "").strip()
+    lowered = value.lower()
+    if not value or "example.com" in lowered or "placeholder" in lowered:
+        return ""
+    return value
 
 
 def legal_entity() -> str:
-    return os.environ.get(
-        "PUBLIC_LEGAL_ENTITY",
-        "Example Operator LLC (placeholder — replace before launch)",
-    )
+    value = os.environ.get("PUBLIC_LEGAL_ENTITY", "").strip()
+    lowered = value.lower()
+    if not value or "placeholder" in lowered or "example operator" in lowered:
+        return product_name()
+    return value
 
 
 def tagline() -> str:

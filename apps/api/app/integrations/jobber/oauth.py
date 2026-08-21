@@ -6,9 +6,12 @@ import base64
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 
+import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -17,6 +20,7 @@ from app.db.models import IntegrationConnection, OAuthState
 
 AUTHORIZE_PATH = "/api/oauth/authorize"
 TOKEN_PATH = "/api/oauth/token"
+GRAPHQL_PATH = "/api/graphql"
 
 
 def _b64url(raw: bytes) -> str:
@@ -37,7 +41,10 @@ async def start_oauth(
     *,
     organization_id: UUID,
     user_id: UUID,
+    redirect_to: str | None = None,
 ) -> str:
+    if not (settings.jobber_client_id and settings.jobber_client_secret and settings.jobber_redirect_uri):
+        raise RuntimeError("Jobber OAuth is not configured")
     verifier, challenge = create_pkce_pair()
     state = secrets.token_urlsafe(32)
     session.add(
@@ -47,9 +54,11 @@ async def start_oauth(
             provider="jobber",
             state=state,
             code_verifier=verifier,
+            redirect_to=redirect_to,
             expires_at=datetime.now(UTC) + timedelta(minutes=10),
         )
     )
+    await session.flush()
     query = urlencode(
         {
             "response_type": "code",
@@ -60,7 +69,50 @@ async def start_oauth(
             "code_challenge_method": "S256",
         }
     )
-    return f"{settings.jobber_api_base}{AUTHORIZE_PATH}?{query}"
+    return f"{settings.jobber_api_base.rstrip('/')}{AUTHORIZE_PATH}?{query}"
+
+
+async def exchange_code(
+    settings: Settings,
+    *,
+    code: str,
+    code_verifier: str,
+) -> dict[str, Any]:
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.post(
+            f"{settings.jobber_api_base.rstrip('/')}{TOKEN_PATH}",
+            data={
+                "client_id": settings.jobber_client_id,
+                "client_secret": settings.jobber_client_secret,
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": settings.jobber_redirect_uri,
+                "code_verifier": code_verifier,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        response.raise_for_status()
+        return response.json()
+
+
+async def fetch_account(settings: Settings, access_token: str) -> tuple[str | None, str | None]:
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.post(
+            f"{settings.jobber_api_base.rstrip('/')}{GRAPHQL_PATH}",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+                "X-JOBBER-GRAPHQL-VERSION": settings.jobber_graphql_version,
+            },
+            json={"query": "query { account { id name } }"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+    account = (payload.get("data") or {}).get("account") or {}
+    return (
+        str(account["id"]) if account.get("id") is not None else None,
+        str(account["name"]) if account.get("name") is not None else None,
+    )
 
 
 async def store_tokens(
@@ -76,9 +128,6 @@ async def store_tokens(
         f"{access_token}\n{refresh_token}",
         settings.credential_encryption_key,
     )
-    existing = None
-    from sqlalchemy import select
-
     existing = await session.scalar(
         select(IntegrationConnection).where(
             IntegrationConnection.organization_id == organization_id,
@@ -100,4 +149,7 @@ async def store_tokens(
     else:
         existing.status = "connected"
         existing.encrypted_credentials = blob
+        existing.encryption_key_version = 1
+        existing.provider_account_id = account_id
+        existing.provider_account_name = account_name
         existing.last_error = None

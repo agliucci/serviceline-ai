@@ -13,6 +13,7 @@ from app.db.session import get_db
 router = APIRouter(tags=["health"])
 
 
+@router.get("/health")
 @router.get("/health/live")
 async def live() -> dict:
     return {"status": "ok", "version": get_settings().release_version, "branding": as_dict()}

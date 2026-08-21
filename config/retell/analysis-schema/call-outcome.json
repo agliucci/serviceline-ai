@@ -5,6 +5,11 @@
     "urgency": ["routine", "urgent", "emergency"],
     "outcome": ["booked", "callback", "transferred", "info", "abandoned", "spam", "emergency_redirect"],
     "booked": "boolean, true only if book_appointment status=confirmed",
-    "service_area": "in|out|unknown"
+    "service_area": "in|out|unknown",
+    "first_name": "string, caller first name if spoken",
+    "last_name": "string, caller last name if spoken",
+    "email": "string, caller email if spoken",
+    "phone": "string, E.164 if possible",
+    "address": "string, service address if spoken"
   }
 }

@@ -1,12 +1,78 @@
 # Retell setup
 
-Docs consulted 18 August 2026: https://docs.retellai.com
+Docs consulted: 20 August 2026 — https://docs.retellai.com
 
-1. Create a Retell account. Copy an API key **with the webhook badge** into `RETELL_API_KEY`.  
-2. Do not purchase a number until the owner explicitly permits it (`RETELL_ALLOW_NUMBER_PURCHASE=false`).  
-3. Set agent webhook to `https://<api>/api/v1/webhooks/retell`.  
-4. Set number inbound webhook to `https://<api>/api/v1/webhooks/retell/inbound`.  
-5. Custom tools POST to `/api/v1/voice/tools/<name>` with Retell signatures.  
-6. Flow spec: `config/retell/flow-specification/receptionist.yaml`.  
-7. Simulations: `python scripts/retell_simulations.py upload|run --conversation-flow-id ...`  
-8. Versioning: draft → simulate → quality gate (95% + all critical) → publish → keep previous version.
+## What you do (account)
+
+1. Open [https://dashboard.retellai.com](https://dashboard.retellai.com) and create / sign in.
+2. Go to **API Keys** (or Settings → API Keys).
+3. Create a key. Prefer a key that shows the **webhook** badge (needed later for signed webhooks).
+4. Copy the key.
+
+## What you put in this project
+
+In the repo root `.env`:
+
+```bash
+RETELL_API_KEY=key_xxxxxxxx
+RETELL_API_BASE=https://api.retellai.com
+RETELL_ALLOW_NUMBER_PURCHASE=false
+```
+
+Leave `RETELL_ALLOW_NUMBER_PURCHASE=false` until the owner explicitly allows buying a number.
+
+## Stable public URL (local dev)
+
+Free `localhost.run` hosts rotate and die often. Prefer **ngrok** with the free static domain:
+
+1. Install: `brew install ngrok/ngrok/ngrok` (already done if you followed setup).
+2. Sign up: https://dashboard.ngrok.com/signup
+3. Copy your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken  
+   Run once: `ngrok config add-authtoken <token>`
+4. Claim / copy your free domain from https://dashboard.ngrok.com/domains  
+   (looks like `something.ngrok-free.app` or `something.ngrok-free.dev`)
+5. Put it in repo `.env`:
+
+```bash
+PUBLIC_API_BASE=https://something.ngrok-free.app
+NGROK_DOMAIN=something.ngrok-free.app
+```
+
+6. With the API on port 8000: `make tunnel`
+7. Point Retell webhook + all Function URLs at `PUBLIC_API_BASE` (paths unchanged).
+
+Restart:
+
+```bash
+# Ctrl+C first
+cd ~/Projects/serviceline-ai
+make dev
+```
+
+Then open **Integrations** in the app → **Test Retell connection**.
+
+## What we do NOT do yet
+
+- Publish a live agent for real customers without a dry run on the purchased number  
+
+## Phone number (owned)
+
+With explicit owner permission we purchased:
+
+- E.164: `+14134230389` / `(413) 423-0389`
+- Bound to agent `agent_28c9906364941a0c87cd4ddaa2`
+- Inbound webhook: `$PUBLIC_API_BASE/api/v1/webhooks/retell/inbound`
+- Mapped in DB to org Agliucci9 HVAC (`status=active`)
+
+Release the number in Retell (or via API) to stop the ~$2/mo fee.
+
+## After the key works
+
+Webhook URLs (use your stable `PUBLIC_API_BASE`):
+
+- Agent / call events: `https://<your-api-host>/api/v1/webhooks/retell`
+- Inbound number routing: `https://<your-api-host>/api/v1/webhooks/retell/inbound`
+- Custom tools: `https://<your-api-host>/api/v1/voice/tools/<name>`
+
+Flow spec in repo: `config/retell/flow-specification/receptionist.yaml`  
+Simulations: `python scripts/retell_simulations.py` (uses the same API key; may incur Retell usage).

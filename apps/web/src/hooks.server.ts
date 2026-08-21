@@ -1,15 +1,60 @@
 import type { Handle } from '@sveltejs/kit';
+import { dev } from '$app/environment';
+import { createSupabaseServerClient, supabaseConfigured } from '$lib/supabase.server';
 
 export const handle: Handle = async ({ event, resolve }) => {
+  event.locals.session = null;
+  event.locals.user = null;
+
+  if (supabaseConfigured()) {
+    try {
+      const supabase = createSupabaseServerClient(event.cookies);
+      const { data } = await supabase.auth.getUser();
+      event.locals.user = data.user;
+      if (data.user) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        event.locals.session = sessionData.session;
+      }
+    } catch {
+      // Never take down marketing pages if auth/cookie refresh fails (common via tunnels).
+      event.locals.session = null;
+      event.locals.user = null;
+    }
+  }
+
   const response = await resolve(event, {
     filterSerializedResponseHeaders: (name) => name === 'content-type'
   });
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-Frame-Options', 'DENY');
+
+  // SvelteKit bootstraps with a small inline script. Blocking it leaves a static page.
+  const scriptSrc = dev
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : "script-src 'self' 'unsafe-inline'";
+  const connectSrc = dev
+    ? [
+        "connect-src 'self'",
+        'https://*.supabase.co',
+        'https://*.lhr.life',
+        'wss://*.lhr.life',
+        'http://localhost:*',
+        'ws://localhost:*',
+        'wss://localhost:*'
+      ].join(' ')
+    : "connect-src 'self' https://*.supabase.co https://*.retellai.com";
+
   response.headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    [
+      "default-src 'self'",
+      "img-src 'self' data: blob:",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      scriptSrc,
+      connectSrc
+    ].join('; ')
   );
   return response;
 };

@@ -13,6 +13,8 @@ from app.core.locks import LockNotAcquired, redis_lock
 from app.db.models import Appointment, AppointmentHold, IdempotencyKey
 from app.integrations.calcom.fixture import CalendarTimeout, SlotUnavailable
 from app.integrations.protocols import Scheduler, Slot, ToolStatus
+from app.services.jobber_sync import enqueue_jobber_appointment_sync
+from app.services.notifications import enqueue_appointment_confirmation
 
 
 class BookingResult(dict):
@@ -54,6 +56,13 @@ async def _store_idempotent(
     )
 
 
+def _ensure_end_after_start(start: datetime, end: datetime, *, minutes: int = 30) -> datetime:
+    """Cal.com slots often only return start; appointments.require end_at > start_at."""
+    if end > start:
+        return end
+    return start + timedelta(minutes=max(1, minutes))
+
+
 async def create_hold(
     session: AsyncSession,
     scheduler: Scheduler,
@@ -69,6 +78,7 @@ async def create_hold(
     cached = await _load_idempotent(session, organization_id, "hold", idempotency_key)
     if cached:
         return cached
+    end = _ensure_end_after_start(start, end)
     slot = Slot(start=start, end=end, time_zone=time_zone, resource_key=resource_key)
     lock_name = f"slot:{organization_id}:{resource_key}:{start.astimezone(UTC).isoformat()}"
     try:
@@ -159,6 +169,10 @@ async def book_appointment(
     if booking.status != "confirmed" or not booking.provider_booking_id:
         return {"status": "temporary_failure", "booked": False, "reason": "ambiguous"}
 
+    end_at = _ensure_end_after_start(hold_row.start_at, hold_row.end_at)
+    if hold_row.end_at != end_at:
+        hold_row.end_at = end_at
+
     appointment = Appointment(
         id=uuid4(),
         organization_id=organization_id,
@@ -167,7 +181,7 @@ async def book_appointment(
         service_id=service_id,
         status="confirmed",
         start_at=hold_row.start_at,
-        end_at=hold_row.end_at,
+        end_at=end_at,
         time_zone=time_zone,
         scheduler_provider="calcom",
         scheduler_booking_id=booking.provider_booking_id,
@@ -178,6 +192,12 @@ async def book_appointment(
     hold_row.appointment_id = appointment.id
     hold_row.released_at = datetime.now(UTC)
     await session.flush()
+    enqueue_jobber_appointment_sync(
+        session, organization_id=organization_id, appointment_id=appointment.id
+    )
+    enqueue_appointment_confirmation(
+        session, organization_id=organization_id, appointment_id=appointment.id
+    )
     result = {
         "status": "confirmed",
         "booked": True,

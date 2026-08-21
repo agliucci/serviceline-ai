@@ -1,10 +1,26 @@
 # Stripe setup
 
-API version `2025-10-29.clover`. Use **Billing Meters**, not deprecated usage records.
+API version `2025-10-29.clover`. Use **Billing Meters**, not deprecated usage records. **Test mode only** until the owner explicitly allows live.
 
-1. Test mode keys first.  
-2. Create a product, monthly base price, and a meter whose `event_name` matches `STRIPE_METER_EVENT_NAME`.  
-3. Put price id and meter event name in env — never in source.  
-4. Webhook: `checkout.session.completed`, `customer.subscription.*`, `invoice.paid`, `invoice.payment_failed`.  
-5. Meter event `identifier` = `usage_records.id`.  
-6. Customer Portal for cancel/reactivate. Cancellation does not delete tenant data.
+## Dashboard setup (test mode)
+
+1. Create a Product (e.g. ServiceLine AI Base) with a **monthly recurring** Price → copy Price ID → `STRIPE_PRICE_BASE_MONTHLY`.
+2. (Optional later) Create a Billing Meter with `event_name` = `STRIPE_METER_EVENT_NAME` (`billable_voice_seconds`).
+3. Developers → API keys → `STRIPE_SECRET_KEY` (`sk_test_…`) and `STRIPE_PUBLISHABLE_KEY` (`pk_test_…`).
+4. Customer Portal settings → enable cancel/update payment → optional Configuration ID → `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID`.
+5. Webhooks → endpoint  
+   `https://<PUBLIC_API_BASE>/api/v1/webhooks/stripe`  
+   Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`.  
+   Copy signing secret → `STRIPE_WEBHOOK_SECRET` (`whsec_…`).
+
+## App behavior
+
+- `POST /api/v1/billing/checkout` — Stripe Checkout (subscription), org id in metadata.
+- `POST /api/v1/billing/portal` — Customer Portal (requires existing customer).
+- `GET /api/v1/billing/status` — DB status only.
+- Webhook upserts `billing_accounts` + `subscription_snapshots` (idempotent on `stripe_event_id`).
+- Meter event `identifier` = `usage_records.id` (submit actor still deferred).
+
+## Local tip
+
+Point the webhook at your ngrok host (`PUBLIC_API_BASE`) so Checkout completion updates `/app/billing` without the Stripe CLI.

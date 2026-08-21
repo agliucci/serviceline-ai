@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import dashboard, health, tenancy, voice_tools, webhooks
+from app.api import billing, dashboard, health, integrations, onboarding, tenancy, voice_tools, webhooks
 from app.core.branding import product_name
 from app.core.config import get_settings
 from app.core.logging import configure_logging, new_request_id
@@ -50,7 +50,19 @@ def create_app() -> FastAPI:
     application.include_router(voice_tools.router)
     application.include_router(webhooks.router)
     application.include_router(tenancy.router)
+    application.include_router(onboarding.router)
+    application.include_router(integrations.router)
     application.include_router(dashboard.router)
+    application.include_router(billing.router)
+
+    @application.get("/")
+    async def root() -> dict:
+        return {
+            "status": "ok",
+            "product": product_name(),
+            "health": "/health",
+            "docs": None if settings.app_env == "production" else "/docs",
+        }
 
     @application.get("/api/v1/meta")
     async def meta() -> dict:

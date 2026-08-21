@@ -9,6 +9,15 @@ def test_retell_signature_accepts_valid() -> None:
     assert verify_retell_signature(body, sig, "test_retell_key")
 
 
+def test_retell_signature_uses_millisecond_timestamps() -> None:
+    body = '{"event":"call_started"}'
+    # Retell docs: v is Unix milliseconds (13+ digits for current time).
+    sig = sign_retell_body(body, "test_retell_key", timestamp=1_700_000_000_000)
+    assert sig.startswith("v=1700000000000,d=")
+    # Stale by construction — must fail skew check.
+    assert not verify_retell_signature(body, sig, "test_retell_key")
+
+
 def test_retell_signature_rejects_tamper() -> None:
     body = '{"event":"call_ended"}'
     sig = sign_retell_body(body, "test_retell_key")

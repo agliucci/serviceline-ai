@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("APP_ENV", "test")
-os.environ.setdefault("DEMO_MODE", "true")
+os.environ["APP_ENV"] = "test"
+os.environ["DEMO_MODE"] = "true"
 os.environ.setdefault("ALLOW_DEMO_SEED", "true")
 os.environ.setdefault("CREDENTIAL_ENCRYPTION_KEY", "test-encryption-key-32bytes-min")
 os.environ.setdefault(
@@ -17,6 +17,10 @@ os.environ.setdefault(
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-jwt-secret-for-unit-tests-please-change")
 os.environ.setdefault("RETELL_API_KEY", "test_retell_key")
+# Isolate Stripe from developer .env during unit tests.
+os.environ["STRIPE_SECRET_KEY"] = ""
+os.environ["STRIPE_PRICE_BASE_MONTHLY"] = ""
+os.environ["STRIPE_WEBHOOK_SECRET"] = ""
 
 from collections.abc import AsyncIterator
 from uuid import UUID, uuid4

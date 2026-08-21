@@ -2,6 +2,19 @@
   import { branding } from '$lib/branding';
 </script>
 <svelte:head><title>Status · {branding.productName}</title></svelte:head>
-<h1 class="text-3xl font-bold">Status and contact</h1>
-<p class="mt-4">Support: <a class="underline" href="mailto:{branding.supportEmail}">{branding.supportEmail}</a></p>
-<p class="mt-2 text-slate-700">Operational status is reported by the API <code>/health/ready</code> endpoint.</p>
+<section class="mkt-container max-w-3xl py-16 md:py-24">
+  <h1 class="mkt-h2">Status</h1>
+  <p class="mt-4 text-[var(--text-muted)]">
+    Operational status for {branding.productName}.
+    {#if branding.supportEmail}
+      For support, email
+      <a class="text-[var(--blue)] underline-offset-2 hover:underline" href="mailto:{branding.supportEmail}"
+        >{branding.supportEmail}</a
+      >.
+    {:else}
+      Questions about availability? <a class="text-[var(--blue)] underline-offset-2 hover:underline" href="/signup"
+        >Book a demo</a
+      >.
+    {/if}
+  </p>
+</section>
