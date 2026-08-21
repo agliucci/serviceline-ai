@@ -21,6 +21,9 @@ router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 class CheckoutBody(BaseModel):
     plan: str = Field(default="base", description="base or pro")
+    return_context: str = Field(
+        default="billing", description="billing or onboarding — controls Checkout redirect URLs"
+    )
 
 
 def _owner_org_id(principal: Principal) -> UUID:
@@ -93,13 +96,20 @@ async def start_checkout(
     row = await _billing_row(db, org_id)
     web = settings.public_web_url.rstrip("/")
     plan = (body.plan if body else "base") or "base"
+    return_context = (body.return_context if body else "billing") or "billing"
+    if return_context == "onboarding":
+        success_url = f"{web}/app/onboarding?checkout=success"
+        cancel_url = f"{web}/app/onboarding?checkout=cancel"
+    else:
+        success_url = f"{web}/app/billing?checkout=success"
+        cancel_url = f"{web}/app/billing?checkout=cancel"
     try:
         session = stripe_client.create_checkout_session(
             organization_id=str(org_id),
             customer_email=principal.email,
             stripe_customer_id=row.stripe_customer_id,
-            success_url=f"{web}/app/billing?checkout=success",
-            cancel_url=f"{web}/app/billing?checkout=cancel",
+            success_url=success_url,
+            cancel_url=cancel_url,
             plan=plan,
             settings=settings,
         )

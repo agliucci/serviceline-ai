@@ -1,8 +1,8 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api.server';
 
-export const load: PageServerLoad = async ({ locals, parent }) => {
+export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const layout = await parent();
   if (!locals.session?.access_token) {
     return { ...layout, onboarding: null };
@@ -16,7 +16,20 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
     };
   }
   const onboarding = await res.json();
-  return { ...layout, onboarding, loadError: null };
+  if (onboarding.onboarding_completed) {
+    throw redirect(303, '/app');
+  }
+  const checkout = url.searchParams.get('checkout');
+  let flash: { ok: boolean; message: string } | null = null;
+  if (checkout === 'success') {
+    flash = {
+      ok: true,
+      message: 'Trial started. We’re provisioning your ServiceLine number — continue when it appears.'
+    };
+  } else if (checkout === 'cancel') {
+    flash = { ok: false, message: 'Checkout canceled. Start your trial to continue setup.' };
+  }
+  return { ...layout, onboarding, loadError: null, flash };
 };
 
 export const actions: Actions = {
@@ -40,15 +53,21 @@ export const actions: Actions = {
       body: JSON.stringify({ step, data, advance })
     });
     if (!res.ok) {
-      const detail = await res.text();
-      return fail(res.status, { message: detail.slice(0, 300) || 'Save failed.' });
+      const body = await res.json().catch(() => ({}));
+      const detail = body.detail || (await res.text().catch(() => '')) || 'Save failed.';
+      return fail(res.status, {
+        message: typeof detail === 'string' ? detail.slice(0, 300) : 'Save failed.'
+      });
     }
     const body = await res.json();
+    if (body.onboarding_completed) {
+      throw redirect(303, '/app');
+    }
     return {
       ok: true,
       step: body.step as number,
       status: body.status as string,
-      organization_name: body.organization_name as string | undefined
+      onboarding_completed: Boolean(body.onboarding_completed)
     };
   },
 
@@ -66,5 +85,37 @@ export const actions: Actions = {
       return fail(res.status, { message: 'Could not change step.' });
     }
     return { ok: true, step };
+  },
+
+  checkout: async ({ request, locals }) => {
+    if (!locals.session?.access_token) {
+      return fail(401, { message: 'Sign in again.' });
+    }
+    const form = await request.formData();
+    const plan = String(form.get('plan') || 'base');
+    // Persist plan choice first
+    await apiFetch('/api/v1/onboarding', locals.session.access_token, {
+      method: 'PUT',
+      body: JSON.stringify({
+        step: 4,
+        data: { planned_plan: plan },
+        advance: false
+      })
+    });
+    const res = await apiFetch('/api/v1/billing/checkout', locals.session.access_token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan, return_context: 'onboarding' })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return fail(res.status, {
+        message: body.detail || body.message || 'Could not start Checkout'
+      });
+    }
+    if (!body.checkout_url) {
+      return fail(500, { message: 'Checkout URL missing' });
+    }
+    throw redirect(303, body.checkout_url);
   }
 };

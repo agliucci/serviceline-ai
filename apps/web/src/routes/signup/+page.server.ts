@@ -23,7 +23,7 @@ export const actions: Actions = {
     const form = await request.formData();
     const email = String(form.get('email') ?? '').trim();
     const password = String(form.get('password') ?? '');
-    const next = safeNext(String(form.get('next') || url.searchParams.get('next') || '/app'));
+    const next = safeNext(String(form.get('next') || url.searchParams.get('next') || '/app/onboarding'));
     if (!email || password.length < 12) {
       return fail(400, {
         message: 'Use a valid email and a password of at least 12 characters.',

@@ -1,4 +1,4 @@
-"""Resumable onboarding wizard — persists organizations.onboarding_state / step."""
+"""First-run onboarding wizard — required until onboarding_completed."""
 
 from __future__ import annotations
 
@@ -15,12 +15,14 @@ from app.api.deps import get_principal
 from app.core.security import Principal
 from app.db.models import (
     AuditLog,
+    BillingAccount,
     BusinessProfile,
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
 )
 from app.db.session import get_db
+from app.services.billing import LIVE_OK
 from app.services.emergency_sync import (
     sync_emergency_from_onboarding_state,
     sync_emergency_rules,
@@ -33,38 +35,68 @@ from app.services.transfer_sync import (
     sync_transfer_destinations,
     sync_transfers_from_onboarding_state,
 )
-from app.services.voice_provisioning import provision_on_activate
+from app.services.voice_provisioning import find_serviceline_number, provision_on_activate
 
 router = APIRouter(prefix="/api/v1", tags=["onboarding"])
 
+# Condensed first-run flow. Stripe trial is required before phone/complete.
 STEPS: list[dict[str, str]] = [
-    {"id": "organization", "title": "Organization"},
-    {"id": "company_profile", "title": "Company profile"},
-    {"id": "hours", "title": "Hours"},
-    {"id": "services", "title": "Services"},
-    {"id": "service_area", "title": "Service area"},
-    {"id": "fees", "title": "Fees"},
-    {"id": "emergency", "title": "Emergency"},
-    {"id": "transfers", "title": "Transfers"},
-    {"id": "integrations", "title": "Cal.com / Jobber"},
-    {"id": "notifications", "title": "Notifications"},
-    {"id": "voice", "title": "Voice"},
-    {"id": "ai_disclosure", "title": "AI disclosure"},
-    {"id": "retention", "title": "Retention"},
-    {"id": "knowledge_base", "title": "Knowledge base"},
-    {"id": "simulations", "title": "Simulations"},
-    {"id": "test_call", "title": "Test call"},
-    {"id": "subscription", "title": "Subscription"},
-    {"id": "phone_number", "title": "Phone number"},
-    {"id": "launch_checklist", "title": "Launch checklist"},
-    {"id": "activate", "title": "Finish setup"},
+    {"id": "business", "title": "Business"},
+    {"id": "agent", "title": "Agent"},
+    {"id": "integrations", "title": "Integrations"},
+    {"id": "plan", "title": "Plan"},
+    {"id": "billing", "title": "Start trial"},
+    {"id": "phone_connect", "title": "Connect number"},
+    {"id": "test_ai", "title": "Test AI"},
+    {"id": "complete", "title": "Finish"},
 ]
+
+TOTAL_STEPS = len(STEPS)
 
 
 class OnboardingSaveBody(BaseModel):
-    step: int = Field(ge=1, le=20)
+    step: int = Field(ge=1, le=TOTAL_STEPS)
     data: dict[str, Any] = Field(default_factory=dict)
     advance: bool = True
+
+
+def _truthy(value: object) -> bool:
+    return value is True or str(value).lower() in {"true", "1", "on", "yes"}
+
+
+def is_onboarding_complete(org: Organization) -> bool:
+    state = org.onboarding_state or {}
+    if state.get("onboarding_completed") is True:
+        return True
+    if org.launched_at is not None:
+        return True
+    return False
+
+
+def mark_onboarding_complete(org: Organization) -> None:
+    state = dict(org.onboarding_state or {})
+    state["onboarding_completed"] = True
+    state["onboarding_completed_at"] = datetime.now(UTC).isoformat()
+    org.onboarding_state = state
+    if org.launched_at is None:
+        org.launched_at = datetime.now(UTC)
+    if org.status in {"incomplete", "test"}:
+        org.status = "active"
+    if org.activation_attested_at is None:
+        org.activation_attested_at = datetime.now(UTC)
+
+
+def maybe_grandfather_onboarding(org: Organization) -> bool:
+    """Mark legacy orgs that already finished the old 20-step wizard as complete."""
+    if is_onboarding_complete(org):
+        return False
+    if org.activation_attested_at is not None:
+        mark_onboarding_complete(org)
+        return True
+    if org.onboarding_step >= 20 and org.status in {"test", "active"}:
+        mark_onboarding_complete(org)
+        return True
+    return False
 
 
 async def ensure_auth_user(db: AsyncSession, user_id: UUID, email: str | None) -> None:
@@ -133,20 +165,63 @@ async def _org_for_principal(
     return org
 
 
-def _apply_step_side_effects(org: Organization, step: int, data: dict[str, Any]) -> None:
-    """Copy known fields onto the organization row when the wizard saves them."""
-    if step == 1:
-        if name := (data.get("name") or "").strip():
-            org.name = name
-        if tz := (data.get("time_zone") or "").strip():
-            org.time_zone = tz
-    elif step == 2:
-        if phone := (data.get("public_phone") or "").strip():
-            org.public_phone = phone
-        if website := (data.get("website") or "").strip():
-            org.website = website
-        if email := (data.get("email") or "").strip():
-            org.email = email
+def _apply_business_fields(org: Organization, data: dict[str, Any]) -> None:
+    if name := (data.get("name") or "").strip():
+        org.name = name
+    if tz := (data.get("time_zone") or "").strip():
+        org.time_zone = tz
+    if phone := (data.get("public_phone") or data.get("existing_number") or "").strip():
+        org.public_phone = phone
+    if website := (data.get("website") or "").strip():
+        org.website = website
+    if email := (data.get("email") or "").strip():
+        org.email = email
+
+
+async def _billing_status(db: AsyncSession, organization_id: UUID) -> str:
+    row = await db.scalar(
+        select(BillingAccount).where(BillingAccount.organization_id == organization_id)
+    )
+    return row.status if row else "incomplete"
+
+
+async def _onboarding_payload(db: AsyncSession, org: Organization, principal: Principal) -> dict:
+    billing_status = await _billing_status(db, org.id)
+    serviceline = await find_serviceline_number(db, org.id)
+    connection = dict((org.onboarding_state or {}).get("number_connection") or {})
+    plan = (
+        ((org.onboarding_state or {}).get("plan") or {}).get("planned_plan")
+        or ((org.onboarding_state or {}).get("subscription") or {}).get("planned_plan")
+        or "base"
+    )
+    return {
+        "organization_id": str(org.id),
+        "organization_name": org.name,
+        "status": org.status,
+        "role": principal.role_for(org.id),
+        "step": min(max(org.onboarding_step, 1), TOTAL_STEPS),
+        "state": org.onboarding_state or {},
+        "steps": [{"number": i + 1, **s} for i, s in enumerate(STEPS)],
+        "total_steps": TOTAL_STEPS,
+        "onboarding_completed": is_onboarding_complete(org),
+        "time_zone": org.time_zone,
+        "public_phone": org.public_phone,
+        "website": org.website,
+        "email": org.email,
+        "billing_status": billing_status,
+        "billing_ready": billing_status in LIVE_OK,
+        "planned_plan": plan,
+        "serviceline_number": (
+            {"e164": serviceline.e164, "status": serviceline.status} if serviceline else None
+        ),
+        "number_connection": {
+            "answer_mode": connection.get("answer_mode") or "missed_busy",
+            "provider": connection.get("provider") or "",
+            "business_e164": connection.get("business_e164") or org.public_phone,
+            "preferred_area_code": connection.get("preferred_area_code") or "",
+            "forwarding_confirmed": bool(connection.get("forwarding_confirmed")),
+        },
+    }
 
 
 @router.get("/onboarding/steps")
@@ -161,20 +236,9 @@ async def get_onboarding(
     principal: Principal = Depends(get_principal),
 ) -> dict:
     org = await _org_for_principal(db, principal, organization_id)
-    role = principal.role_for(org.id)
-    return {
-        "organization_id": str(org.id),
-        "organization_name": org.name,
-        "status": org.status,
-        "role": role,
-        "step": org.onboarding_step,
-        "state": org.onboarding_state or {},
-        "steps": [{"number": i + 1, **s} for i, s in enumerate(STEPS)],
-        "time_zone": org.time_zone,
-        "public_phone": org.public_phone,
-        "website": org.website,
-        "email": org.email,
-    }
+    if maybe_grandfather_onboarding(org):
+        await db.commit()
+    return await _onboarding_payload(db, org, principal)
 
 
 @router.put("/onboarding")
@@ -186,91 +250,152 @@ async def save_onboarding(
 ) -> dict:
     org = await _org_for_principal(db, principal, organization_id)
     principal.require_role(org.id, "owner", "admin")
+    if is_onboarding_complete(org):
+        raise HTTPException(status_code=400, detail="Onboarding already completed")
 
+    step_id = STEPS[body.step - 1]["id"]
     state = dict(org.onboarding_state or {})
-    step_key = STEPS[body.step - 1]["id"]
-    # Skip empty payloads (step navigation) so we do not wipe saved answers
+    provision: dict[str, Any] | None = None
+
     if body.data:
-        state[step_key] = body.data
+        state[step_id] = body.data
         state["_saved_at"] = datetime.now(UTC).isoformat()
         org.onboarding_state = state
-        _apply_step_side_effects(org, body.step, body.data)
 
-        # Step 5 = service_area: write ZIP include rules the voice agent actually checks.
-        if body.step == 5 and "zip_codes" in body.data:
-            await sync_service_area_zips(db, org, body.data.get("zip_codes"))
-
-        # Step 7 = emergency: write rules evaluate_emergency uses.
-        if body.step == 7 and body.data.get("emergency_script"):
-            await sync_emergency_rules(db, org, script=str(body.data.get("emergency_script")))
-
-        # Step 8 = transfers
-        if body.step == 8 and (
-            body.data.get("transfer_primary") or body.data.get("transfer_fallback")
-        ):
-            await sync_transfer_destinations(
-                db,
-                org,
-                primary=str(body.data.get("transfer_primary") or "") or None,
-                fallback=str(body.data.get("transfer_fallback") or "") or None,
+        if step_id == "business":
+            _apply_business_fields(org, body.data)
+            if "zip_codes" in body.data:
+                await sync_service_area_zips(db, org, body.data.get("zip_codes"))
+            if body.data.get("preferred_area_code"):
+                connection = dict(state.get("number_connection") or {})
+                connection["preferred_area_code"] = str(body.data["preferred_area_code"])[:3]
+                state["number_connection"] = connection
+                # Also keep under phone_number for resolve_preferred_area_code
+                phone_step = dict(state.get("phone_number") or {})
+                phone_step["preferred_area_code"] = str(body.data["preferred_area_code"])[:3]
+                state["phone_number"] = phone_step
+                org.onboarding_state = state
+            profile = await db.scalar(
+                select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
             )
+            if profile is None:
+                profile = BusinessProfile(id=uuid4(), organization_id=org.id)
+                db.add(profile)
+            profile.dba_name = body.data.get("name") or profile.dba_name or org.name
 
-    if body.data and body.step in {2, 11, 12, 13}:
-        profile = await db.scalar(
-            select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
-        )
-        if profile is None:
-            profile = BusinessProfile(id=uuid4(), organization_id=org.id)
-            db.add(profile)
-        if body.step == 2:
-            profile.dba_name = (body.data.get("dba_name") or body.data.get("name") or profile.dba_name)
-            profile.legal_name = body.data.get("legal_name") or profile.legal_name
-        elif body.step == 11:
-            profile.greeting = body.data.get("greeting") or profile.greeting
-            profile.speaking_style = body.data.get("speaking_style") or profile.speaking_style
-            profile.voice_id = body.data.get("voice_id") or profile.voice_id
-        elif body.step == 12:
+        elif step_id == "agent":
+            if body.data.get("emergency_script"):
+                await sync_emergency_rules(
+                    db, org, script=str(body.data.get("emergency_script"))
+                )
+            if body.data.get("transfer_primary") or body.data.get("transfer_fallback"):
+                await sync_transfer_destinations(
+                    db,
+                    org,
+                    primary=str(body.data.get("transfer_primary") or "") or None,
+                    fallback=str(body.data.get("transfer_fallback") or "") or None,
+                )
+            profile = await db.scalar(
+                select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
+            )
+            if profile is None:
+                profile = BusinessProfile(id=uuid4(), organization_id=org.id)
+                db.add(profile)
+            if body.data.get("greeting"):
+                profile.greeting = str(body.data["greeting"])
+            if body.data.get("speaking_style"):
+                profile.speaking_style = str(body.data["speaking_style"])
             if "ai_disclosure_enabled" in body.data:
-                profile.ai_disclosure_enabled = bool(body.data["ai_disclosure_enabled"])
-            if text_val := body.data.get("ai_disclosure_text"):
-                profile.ai_disclosure_text = text_val
-        elif body.step == 13:
+                profile.ai_disclosure_enabled = _truthy(body.data["ai_disclosure_enabled"])
+            if body.data.get("ai_disclosure_text"):
+                profile.ai_disclosure_text = str(body.data["ai_disclosure_text"])
             if "recording_enabled" in body.data:
-                profile.recording_enabled = bool(body.data["recording_enabled"])
+                profile.recording_enabled = _truthy(body.data["recording_enabled"])
             if "transcript_storage_enabled" in body.data:
-                profile.transcript_storage_enabled = bool(body.data["transcript_storage_enabled"])
-            if body.data.get("retention_days"):
-                profile.retention_days = int(body.data["retention_days"])
+                profile.transcript_storage_enabled = _truthy(
+                    body.data["transcript_storage_enabled"]
+                )
+
+        elif step_id == "plan":
+            plan = str(body.data.get("planned_plan") or "base").strip().lower()
+            if plan not in {"base", "pro"}:
+                raise HTTPException(status_code=400, detail="Plan must be base or pro")
+            state["plan"] = {"planned_plan": plan}
+            org.onboarding_state = state
+
+        elif step_id == "phone_connect":
+            connection = dict(state.get("number_connection") or {})
+            if body.data.get("business_e164") or body.data.get("existing_number"):
+                from app.services.voice_provisioning import normalize_e164
+
+                e164 = normalize_e164(
+                    body.data.get("business_e164") or body.data.get("existing_number")
+                )
+                if e164:
+                    connection["business_e164"] = e164
+                    org.public_phone = e164
+            if body.data.get("preferred_area_code"):
+                connection["preferred_area_code"] = str(body.data["preferred_area_code"])[:3]
+            if body.data.get("answer_mode"):
+                connection["answer_mode"] = str(body.data["answer_mode"])
+            if body.data.get("provider"):
+                connection["provider"] = str(body.data["provider"])
+            if "forwarding_confirmed" in body.data:
+                connection["forwarding_confirmed"] = _truthy(body.data["forwarding_confirmed"])
+            state["number_connection"] = connection
+            org.onboarding_state = state
+
+    # Gates when advancing
+    if body.advance:
+        if step_id == "billing":
+            billing_status = await _billing_status(db, org.id)
+            if billing_status not in LIVE_OK:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Start your Stripe free trial before continuing.",
+                )
+        if step_id == "phone_connect":
+            billing_status = await _billing_status(db, org.id)
+            if billing_status not in LIVE_OK:
+                raise HTTPException(status_code=400, detail="Billing trial required first")
+            number = await find_serviceline_number(db, org.id)
+            if number is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Your ServiceLine number is still provisioning. Wait a moment and try again.",
+                )
+            connection = dict((org.onboarding_state or {}).get("number_connection") or {})
+            if not connection.get("forwarding_confirmed"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Confirm you’ve set up (or will set up) call forwarding.",
+                )
+        if step_id == "complete":
+            checklist = (body.data or {}).get("checklist") or {}
+            required = ["reviewed_emergency", "reviewed_disclosure", "reviewed_service_area"]
+            if not all(_truthy(checklist.get(k)) for k in required):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Check all review boxes before finishing.",
+                )
+            billing_status = await _billing_status(db, org.id)
+            if billing_status not in LIVE_OK:
+                raise HTTPException(status_code=400, detail="Stripe trial required")
+            if await find_serviceline_number(db, org.id) is None:
+                raise HTTPException(status_code=400, detail="ServiceLine number not ready yet")
+            await sync_service_area_from_onboarding_state(db, org, org.onboarding_state)
+            await sync_emergency_from_onboarding_state(db, org, org.onboarding_state)
+            await sync_transfers_from_onboarding_state(db, org, org.onboarding_state)
+            provision = await provision_on_activate(db, org, onboarding_state=org.onboarding_state)
+            mark_onboarding_complete(org)
 
     if body.advance:
-        org.onboarding_step = min(20, max(org.onboarding_step, body.step + 1))
+        if step_id == "complete" and is_onboarding_complete(org):
+            org.onboarding_step = TOTAL_STEPS
+        else:
+            org.onboarding_step = min(TOTAL_STEPS, max(org.onboarding_step, body.step + 1))
     else:
         org.onboarding_step = body.step
-
-    if body.data and body.step == 20 and (
-        body.data.get("activate") is True
-        or str(body.data.get("activate")).lower() in {"true", "1", "on"}
-    ):
-        # Soft gate: mark test mode, not live telephony, until external providers exist
-        checklist = body.data.get("checklist") or {}
-        required = ["reviewed_emergency", "reviewed_disclosure", "reviewed_service_area"]
-
-        def _truthy(value: object) -> bool:
-            return value is True or str(value).lower() in {"true", "1", "on", "yes"}
-
-        if not all(_truthy(checklist.get(k)) for k in required):
-            raise HTTPException(
-                status_code=400,
-                detail="Check all three review boxes before activating.",
-            )
-        org.status = "test"
-        org.activation_attested_at = datetime.now(UTC)
-        await sync_service_area_from_onboarding_state(db, org, org.onboarding_state)
-        await sync_emergency_from_onboarding_state(db, org, org.onboarding_state)
-        await sync_transfers_from_onboarding_state(db, org, org.onboarding_state)
-        provision = await provision_on_activate(db, org, onboarding_state=org.onboarding_state)
-    else:
-        provision = None
 
     org.updated_at = datetime.now(UTC)
     org.version += 1
@@ -283,19 +408,14 @@ async def save_onboarding(
             target_id=org.id,
             metadata_={
                 "step": body.step,
+                "step_id": step_id,
                 "advance": body.advance,
                 **({"provision": provision} if provision else {}),
             },
         )
     )
     await db.commit()
-    payload = {
-        "organization_id": str(org.id),
-        "organization_name": org.name,
-        "step": org.onboarding_step,
-        "status": org.status,
-        "state": org.onboarding_state,
-    }
+    payload = await _onboarding_payload(db, org, principal)
     if provision is not None:
         payload["provision"] = provision
     return payload
@@ -306,11 +426,7 @@ async def bootstrap_org(
     db: AsyncSession = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> dict:
-    """Create a starter organization for a signed-in user with no memberships.
-
-    Pending team invites for this email are accepted first so invitees never
-    accidentally get a second company (and already-broken accounts recover).
-    """
+    """Create a starter organization for a signed-in user with no memberships."""
     await ensure_auth_user(db, principal.user_id, principal.email)
 
     if principal.email:
@@ -362,21 +478,27 @@ async def bootstrap_org(
                 )
                 await db.commit()
             org = await db.get(Organization, invitation.organization_id)
+            if org and maybe_grandfather_onboarding(org):
+                await db.commit()
             return {
                 "organization_id": str(invitation.organization_id),
                 "name": org.name if org else "Organization",
                 "created": False,
                 "joined_via_invite": True,
                 "step": org.onboarding_step if org else 1,
+                "onboarding_completed": is_onboarding_complete(org) if org else False,
             }
 
     if principal.memberships:
         org = await _org_for_principal(db, principal)
+        if maybe_grandfather_onboarding(org):
+            await db.commit()
         return {
             "organization_id": str(org.id),
             "name": org.name,
             "created": False,
             "step": org.onboarding_step,
+            "onboarding_completed": is_onboarding_complete(org),
         }
 
     name = (principal.email.split("@")[0] if principal.email else "My HVAC Company").replace(".", " ")
@@ -388,7 +510,7 @@ async def bootstrap_org(
         slug=f"{slug_base}-{uuid4().hex[:6]}",
         status="incomplete",
         onboarding_step=1,
-        onboarding_state={},
+        onboarding_state={"onboarding_completed": False},
         email=principal.email,
     )
     db.add(org)
@@ -424,4 +546,5 @@ async def bootstrap_org(
         "name": org.name,
         "created": True,
         "step": org.onboarding_step,
+        "onboarding_completed": False,
     }

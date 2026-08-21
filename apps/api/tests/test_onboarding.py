@@ -50,7 +50,8 @@ async def test_onboarding_bootstrap_and_save() -> None:
         got = await client.get("/api/v1/onboarding", headers=headers)
         assert got.status_code == 200
         assert got.json()["organization_name"] == "Northside Heating"
-        assert "organization" in got.json()["state"]
+        assert got.json()["onboarding_completed"] is False
+        assert "business" in got.json()["state"]
 
 
 @pytest.mark.asyncio
