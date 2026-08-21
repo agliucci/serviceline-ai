@@ -51,6 +51,9 @@ def create_checkout_session(
         "subscription_data": {"metadata": {"organization_id": organization_id}},
         "allow_promotion_codes": True,
     }
+    trial_days = int(getattr(settings, "stripe_trial_period_days", 0) or 0)
+    if trial_days > 0:
+        params["subscription_data"]["trial_period_days"] = trial_days
     if stripe_customer_id:
         params["customer"] = stripe_customer_id
     elif customer_email:

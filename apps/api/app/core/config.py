@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     stripe_meter_event_name: str = "billable_voice_seconds"
     stripe_customer_portal_configuration_id: str = ""
     stripe_billing_grace_days: int = 3
+    # Free trial days applied on Checkout subscription create (0 = no trial).
+    stripe_trial_period_days: int = 30
 
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""

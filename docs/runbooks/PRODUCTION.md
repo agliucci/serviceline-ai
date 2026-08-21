@@ -1,37 +1,46 @@
 # Production path
 
-Do **not** turn on live Stripe, buy phone numbers, or deploy a production Railway environment until the owner explicitly approves each gate below.
+**Domain:** `getserviceline.ai`  
+**Project:** `serviceline-ai-prod`
 
-## Prerequisites (staging must be green)
+| Surface | URL |
+| --- | --- |
+| App | https://app.getserviceline.ai |
+| API | https://api.getserviceline.ai |
 
-- [x] Staging API/web healthy
-- [ ] Emergency call path verified (gas/CO → 911 script)
-- [ ] Out-of-area ZIP verified (`99999`)
-- [ ] Stripe **test** Checkout → Billing shows `active`
-- [ ] Team invite joins existing org (not a new company)
-- [ ] Book → Cal.com email + Jobber request
+## Stripe live (configured)
 
-## Owner decisions (needed before production build)
+- Product: ServiceLine AI Base (`$99/mo` price `price_1U70UD…`)
+- Meter: `billable_voice_seconds`
+- Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
+- Live secret + publishable keys set on Railway api/worker (not in git)
 
-1. **Domain** — e.g. `app.yourdomain.com` + `api.yourdomain.com` (or provide DNS access)
-2. **Separate Railway project?** — recommended: `serviceline-ai-prod` (do not reuse staging secrets)
-3. **Supabase** — new production Auth/DB project vs dedicated prod branch
-4. **Stripe live** — create live products/prices/meter; never put `sk_live_` on staging
-5. **Counsel** — Terms / Privacy / TCPA / recording / emergency scripts reviewed
-6. **Twilio A2P** — required for production SMS confirmations
-7. **Retell** — production agent + numbers (purchase needs explicit OK)
+## Porkbun DNS
 
-## Production bootstrap (after approval)
+| Type | Host | Value |
+| --- | --- | --- |
+| CNAME | `app` | `wdrkvsku.up.railway.app` |
+| CNAME | `api` | `h99ewqma.up.railway.app` |
+| TXT | `_railway-verify.app` | `railway-verify=09fbb1d061cc9b7e42ad86352156eda290b8f5d17c415b68abb929c58e6ffa3e` |
+| TXT | `_railway-verify.api` | `railway-verify=52a2df512edc48ed76c03575f32a3802564edd1bf45b011b8f584b7b80edae06` |
 
-1. Create Railway project `serviceline-ai-prod` + Redis + Postgres (or Supabase Postgres).
-2. New env file from `.env.example` with `APP_ENV=production`, `DEMO_MODE=false`, `ALLOW_DEMO_SEED=false`, live secrets.
-3. Set custom domains on `api` / `web`; update `PUBLIC_*`, Jobber redirect, Retell webhooks/tools, Stripe live webhook.
-4. `alembic upgrade head` on prod DB.
-5. Deploy worker → api → web via `railway up --path-as-root` (same as staging).
-6. Smoke: health, sign-in, Checkout (live), one approved test call.
+## Still needed from you
+
+- [ ] DNS records above in Porkbun (then wait for TLS)
+- [ ] Supabase Auth Site URL = `https://app.getserviceline.ai` + redirect `https://app.getserviceline.ai/**`
+- [ ] Jobber Developer app redirect URI += `https://api.getserviceline.ai/api/v1/integrations/jobber/callback`
+- [ ] Rotate Stripe live secret (it was pasted in chat) after cutover if desired
+- [ ] Point Retell at prod API only when ready to leave staging
+
+## Smoke after DNS is green
+
+1. Open https://app.getserviceline.ai → sign in / onboard  
+2. Billing → Subscribe (live card — real charge at $99)  
+3. Connect Jobber  
+4. Point Retell → one test call  
 
 ## Rollback
 
 - Redeploy previous Railway deployment.
-- Stripe: pause subscription / portal; do not delete customers blindly.
-- Retell: disable inbound number or point webhook at a holding page.
+- Point DNS away or remove custom domains.
+- Stripe: pause live subscriptions if needed.
