@@ -148,10 +148,39 @@ async def invite(
     )
     db.add(invitation)
     await db.commit()
+    from app.core.branding import product_name
     from app.core.config import get_settings
+    from app.integrations.email.client import email_ready, send_email
 
-    web = get_settings().public_web_url.rstrip("/")
+    settings = get_settings()
+    web = settings.public_web_url.rstrip("/")
     invite_url = f"{web}/invite/{token}"
+    org = await db.get(Organization, organization_id)
+    org_name = org.name if org else product_name()
+    email_sent = False
+    email_error: str | None = None
+    if email_ready(settings):
+        try:
+            await send_email(
+                to=email,
+                subject=f"You're invited to {org_name} on {product_name()}",
+                html=(
+                    f"<p>You've been invited to join <strong>{org_name}</strong> "
+                    f"as <strong>{body.role}</strong>.</p>"
+                    f"<p><a href=\"{invite_url}\">Accept invite</a></p>"
+                    f"<p>This link expires in 7 days. Sign in with this email address.</p>"
+                ),
+                text=(
+                    f"You've been invited to join {org_name} as {body.role}.\n\n"
+                    f"Accept: {invite_url}\n\n"
+                    "This link expires in 7 days. Sign in with this email address."
+                ),
+                idempotency_key=f"invite:{invitation.id}",
+                settings=settings,
+            )
+            email_sent = True
+        except Exception as exc:  # surface but still return the link
+            email_error = str(exc)[:200]
     return {
         "id": str(invitation.id),
         "email": invitation.email,
@@ -159,6 +188,8 @@ async def invite(
         "expires_at": invitation.expires_at.isoformat(),
         "invite_url": invite_url,
         "token": token,
+        "email_sent": email_sent,
+        "email_error": email_error,
     }
 
 

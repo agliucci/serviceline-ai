@@ -59,11 +59,29 @@ async def _drain_outbox_once(limit: int = 25) -> int:
 
                     appointment_id = UUID(str(row.payload["appointment_id"]))
                     await send_appointment_confirmation(session, appointment_id)
+                elif row.topic == "stripe.submit_meter":
+                    from app.services.stripe_meters import submit_usage_meter_event
+
+                    usage_id = UUID(str(row.payload["usage_record_id"]))
+                    result = await submit_usage_meter_event(session, usage_id)
+                    if result.get("status") == "skipped":
+                        row.status = "done"
+                        row.last_error = str(result.get("reason") or "skipped")[:500]
+                        logger.info(
+                            "stripe_meter_skip usage=%s reason=%s",
+                            usage_id,
+                            result.get("reason"),
+                        )
+                        processed += 1
+                        continue
+                    if result.get("status") != "ok":
+                        raise RuntimeError(f"Unexpected meter result: {result}")
                 else:
                     logger.info("Ignoring unknown outbox topic %s", row.topic)
                 row.status = "done"
                 row.last_error = None
-            except Exception as exc:  # noqa: BLE001 — persist failure for retry                row.last_error = str(exc)[:500]
+            except Exception as exc:
+                row.last_error = str(exc)[:500]
                 if row.attempts >= 8:
                     row.status = "failed"
                 else:

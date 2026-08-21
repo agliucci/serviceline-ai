@@ -20,9 +20,17 @@ from app.db.models import (
     OrganizationMembership,
 )
 from app.db.session import get_db
+from app.services.emergency_sync import (
+    sync_emergency_from_onboarding_state,
+    sync_emergency_rules,
+)
 from app.services.service_area_sync import (
     sync_service_area_from_onboarding_state,
     sync_service_area_zips,
+)
+from app.services.transfer_sync import (
+    sync_transfer_destinations,
+    sync_transfers_from_onboarding_state,
 )
 from app.services.voice_provisioning import provision_on_activate
 
@@ -191,6 +199,21 @@ async def save_onboarding(
         if body.step == 5 and "zip_codes" in body.data:
             await sync_service_area_zips(db, org, body.data.get("zip_codes"))
 
+        # Step 7 = emergency: write rules evaluate_emergency uses.
+        if body.step == 7 and body.data.get("emergency_script"):
+            await sync_emergency_rules(db, org, script=str(body.data.get("emergency_script")))
+
+        # Step 8 = transfers
+        if body.step == 8 and (
+            body.data.get("transfer_primary") or body.data.get("transfer_fallback")
+        ):
+            await sync_transfer_destinations(
+                db,
+                org,
+                primary=str(body.data.get("transfer_primary") or "") or None,
+                fallback=str(body.data.get("transfer_fallback") or "") or None,
+            )
+
     if body.data and body.step in {2, 11, 12, 13}:
         profile = await db.scalar(
             select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
@@ -242,6 +265,8 @@ async def save_onboarding(
         org.status = "test"
         org.activation_attested_at = datetime.now(UTC)
         await sync_service_area_from_onboarding_state(db, org, org.onboarding_state)
+        await sync_emergency_from_onboarding_state(db, org, org.onboarding_state)
+        await sync_transfers_from_onboarding_state(db, org, org.onboarding_state)
         provision = await provision_on_activate(db, org, onboarding_state=org.onboarding_state)
     else:
         provision = None

@@ -19,7 +19,7 @@ API version `2025-10-29.clover`. Use **Billing Meters**, not deprecated usage re
 - `POST /api/v1/billing/portal` — Customer Portal (requires existing customer).
 - `GET /api/v1/billing/status` — DB status only.
 - Webhook upserts `billing_accounts` + `subscription_snapshots` (idempotent on `stripe_event_id`).
-- Meter event `identifier` = `usage_records.id` (submit actor still deferred).
+- Meter event `identifier` = `usage_records.id`. On `call_ended`, API enqueues `stripe.submit_meter`; worker submits via `stripe.billing.MeterEvent.create` (skipped until the org has a Stripe customer from Checkout).
 
 ## Local tip
 

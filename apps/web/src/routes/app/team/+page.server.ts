@@ -59,9 +59,12 @@ export const actions: Actions = {
       return fail(400, { ok: false, message });
     }
     const body = await res.json();
+    const emailed = body.email_sent === true;
     return {
       ok: true,
-      message: `Invite created for ${body.email}. Copy the link below and send it to them.`,
+      message: emailed
+        ? `Invite emailed to ${body.email}.`
+        : `Invite created for ${body.email}. Copy the link below and send it to them.`,
       invite_url: body.invite_url as string
     };
   }

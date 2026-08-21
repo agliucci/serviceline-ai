@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -241,12 +242,24 @@ async def retell_lifecycle(request: Request, db: AsyncSession = Depends(get_db))
         await db.rollback()
         return {"ok": True, "duplicate": True}
 
-    usage = await db.scalar(select(UsageRecord).where(UsageRecord.call_id == call.id)) if call else None
+    usage = None
+    if call is not None:
+        usage = await db.scalar(select(UsageRecord).where(UsageRecord.call_id == call.id))
     if usage is not None:
         usage.stripe_meter_identifier = str(usage.id)
+        from app.services.stripe_meters import enqueue_stripe_meter_submit
+
+        enqueue_stripe_meter_submit(db, usage_record_id=usage.id)
     row.process_status = "processed"
     row.processed_at = datetime.now(UTC)
     await db.commit()
+    if usage is not None:
+        try:
+            from app.tasks.broker import drain_outbox
+
+            drain_outbox.send()
+        except Exception:
+            logging.getLogger(__name__).exception("drain_outbox_enqueue_failed")
     return {"ok": True}
 
 
@@ -261,7 +274,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)) -
         from app.integrations.stripe.client import construct_event
 
         event = construct_event(raw, request.headers.get("stripe-signature"), settings)
-    except Exception as exc:  # noqa: BLE001 — signature failures → 401
+    except Exception as exc:
         raise HTTPException(status_code=401, detail="Unauthorized") from exc
 
     from app.services.stripe_webhooks import process_stripe_event
