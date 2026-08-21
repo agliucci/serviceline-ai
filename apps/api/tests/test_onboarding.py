@@ -39,7 +39,11 @@ async def test_onboarding_bootstrap_and_save() -> None:
             headers=headers,
             json={
                 "step": 1,
-                "data": {"name": "Northside Heating", "time_zone": "America/New_York"},
+                    "data": {
+                        "name": "Northside Heating",
+                        "time_zone": "America/New_York",
+                        "email": "owner@northside.test",
+                    },
                 "advance": True,
             },
         )

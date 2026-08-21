@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,6 +21,7 @@ from app.db.models import (
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
+    VoiceAgent,
 )
 from app.db.session import get_db
 from app.services.billing import LIVE_OK
@@ -291,6 +293,9 @@ async def save_onboarding(
         org.onboarding_state = state
 
         if step_id == "business":
+            email = str(body.data.get("email") or "").strip()
+            if not email:
+                raise HTTPException(status_code=400, detail="Business email is required")
             _apply_business_fields(org, body.data)
             if "zip_codes" in body.data:
                 await sync_service_area_zips(db, org, body.data.get("zip_codes"))
@@ -343,6 +348,24 @@ async def save_onboarding(
                 profile.transcript_storage_enabled = _truthy(
                     body.data["transcript_storage_enabled"]
                 )
+            # Keep Retell welcome/prompt in sync when greeting changes after provision.
+            agent = await db.scalar(
+                select(VoiceAgent).where(VoiceAgent.organization_id == org.id).limit(1)
+            )
+            if agent and agent.provider_flow_id and profile.greeting:
+                try:
+                    from app.core.config import get_settings
+                    from app.services.voice_provisioning import rebrand_conversation_flow
+
+                    settings = get_settings()
+                    rebrand_conversation_flow(
+                        flow_id=agent.provider_flow_id,
+                        org_name=org.name,
+                        template_company_name=settings.retell_template_company_name or "Test HVAC",
+                        greeting=profile.greeting,
+                    )
+                except Exception:
+                    logging.getLogger(__name__).exception("retell_rebrand_on_greeting_failed")
 
         elif step_id == "plan":
             plan = str(body.data.get("planned_plan") or "base").strip().lower()

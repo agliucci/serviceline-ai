@@ -299,7 +299,7 @@
           <input class="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5" name="website" value={String(saved.website ?? onboarding?.website ?? '')} />
         </label>
         <label class="block text-sm font-medium">Business email
-          <input class="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5" type="email" name="email" value={String(saved.email ?? onboarding?.email ?? '')} />
+          <input class="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5" type="email" name="email" required value={String(saved.email ?? onboarding?.email ?? '')} />
         </label>
         <label class="block text-sm font-medium">Weekday hours
           <input class="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5" name="weekday_hours" value={String(saved.weekday_hours ?? 'Mon-Fri 8:00-17:00')} />

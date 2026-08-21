@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     retell_allow_number_purchase: bool = False
     # Platform Retell agent to clone when onboarding activates (conversation-flow + tools).
     retell_template_agent_id: str = ""
+    # Company name baked into the template flow greeting/prompt; replaced per tenant on clone.
+    retell_template_company_name: str = "Test HVAC"
 
     calcom_api_base: str = "https://api.cal.com/v2"
     calcom_api_key: str = ""

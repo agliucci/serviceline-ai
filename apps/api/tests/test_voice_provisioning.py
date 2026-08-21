@@ -69,6 +69,37 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
 
     get_settings.cache_clear()
 
+    class FakeFlow:
+        def retrieve(self, _id: str):
+            return SimpleNamespace(
+                model_dump=lambda exclude_none=True: {
+                    "conversation_flow_id": "flow_1",
+                    "version": 2,
+                    "model_choice": {"type": "cascading", "model": "gpt-4.1"},
+                    "start_speaker": "agent",
+                    "start_node_id": "start",
+                    "global_prompt": "You are ServiceLine for Test HVAC.",
+                    "nodes": [
+                        {
+                            "id": "start",
+                            "name": "Welcome Node",
+                            "type": "conversation",
+                            "instruction": {
+                                "type": "static_text",
+                                "text": "Thanks for calling Test HVAC.",
+                            },
+                        }
+                    ],
+                    "tools": [],
+                }
+            )
+
+        def create(self, **kwargs):
+            assert "Test HVAC" not in kwargs.get("global_prompt", "")
+            assert "Clone HVAC" in kwargs.get("global_prompt", "")
+            assert kwargs["nodes"][0]["instruction"]["text"].startswith("Thanks for calling")
+            return SimpleNamespace(conversation_flow_id="flow_cloned_org")
+
     class FakeAgent:
         def retrieve(self, _id: str):
             return SimpleNamespace(
@@ -87,14 +118,14 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
             assert kwargs["webhook_url"] == "https://api.example.test/api/v1/webhooks/retell"
             assert kwargs["response_engine"] == {
                 "type": "conversation-flow",
-                "conversation_flow_id": "flow_1",
+                "conversation_flow_id": "flow_cloned_org",
             }
             assert "version" not in kwargs["response_engine"]
             return SimpleNamespace(agent_id="agent_cloned_123")
 
     monkeypatch.setattr(
         "app.services.voice_provisioning.get_retell_client",
-        lambda: SimpleNamespace(agent=FakeAgent()),
+        lambda: SimpleNamespace(agent=FakeAgent(), conversation_flow=FakeFlow()),
     )
     monkeypatch.setattr("app.services.voice_provisioning.retell_configured", lambda: True)
 
@@ -116,6 +147,7 @@ async def test_ensure_voice_agent_clones_template(monkeypatch: pytest.MonkeyPatc
         assert agent is not None
         assert agent.status == "test"
         assert agent.provider_agent_id == "agent_cloned_123"
+        assert agent.provider_flow_id == "flow_cloned_org"
 
 
 def test_scrub_response_engine_strips_version() -> None:
@@ -197,6 +229,32 @@ async def test_purchase_serviceline_number_success(monkeypatch: pytest.MonkeyPat
             e164 = f"+1413{(uuid4().int % 10_000_000):07d}"
             return SimpleNamespace(phone_number=e164)
 
+    class FakeFlow:
+        def retrieve(self, _id: str):
+            return SimpleNamespace(
+                model_dump=lambda exclude_none=True: {
+                    "model_choice": {"type": "cascading", "model": "gpt-4.1"},
+                    "start_speaker": "agent",
+                    "start_node_id": "start",
+                    "global_prompt": "Assistant for Test HVAC.",
+                    "nodes": [
+                        {
+                            "id": "start",
+                            "name": "Welcome Node",
+                            "type": "conversation",
+                            "instruction": {
+                                "type": "static_text",
+                                "text": "Thanks for calling Test HVAC.",
+                            },
+                        }
+                    ],
+                    "tools": [],
+                }
+            )
+
+        def create(self, **_kwargs):
+            return SimpleNamespace(conversation_flow_id="flow_buy")
+
     class FakeAgent:
         def retrieve(self, _id: str):
             return SimpleNamespace(
@@ -212,7 +270,9 @@ async def test_purchase_serviceline_number_success(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(
         "app.services.voice_provisioning.get_retell_client",
-        lambda: SimpleNamespace(agent=FakeAgent(), phone_number=FakePhone()),
+        lambda: SimpleNamespace(
+            agent=FakeAgent(), phone_number=FakePhone(), conversation_flow=FakeFlow()
+        ),
     )
     monkeypatch.setattr("app.services.voice_provisioning.retell_configured", lambda: True)
 

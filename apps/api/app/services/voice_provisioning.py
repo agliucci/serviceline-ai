@@ -130,9 +130,130 @@ def _scrub_response_engine(engine_payload: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def _replace_company_name(value: Any, *, template_name: str, org_name: str) -> Any:
+    if isinstance(value, str):
+        if template_name and template_name in value:
+            value = value.replace(template_name, org_name)
+        return value
+    if isinstance(value, list):
+        return [_replace_company_name(v, template_name=template_name, org_name=org_name) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: _replace_company_name(v, template_name=template_name, org_name=org_name)
+            for k, v in value.items()
+        }
+    return value
+
+
+def _apply_greeting_to_nodes(nodes: list[Any], greeting: str | None) -> list[Any]:
+    if not greeting:
+        return nodes
+    applied = False
+    out: list[Any] = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            out.append(node)
+            continue
+        cloned = dict(node)
+        instruction = cloned.get("instruction")
+        name = str(cloned.get("name") or "")
+        is_welcome = "welcome" in name.lower()
+        text = ""
+        if isinstance(instruction, dict):
+            text = str(instruction.get("text") or "")
+        if not applied and isinstance(instruction, dict) and (
+            is_welcome or "thanks for calling" in text.lower()
+        ):
+            cloned["instruction"] = {**instruction, "type": "static_text", "text": greeting}
+            applied = True
+        out.append(cloned)
+    return out
+
+
+def _flow_to_create_kwargs(flow: Any) -> dict[str, Any]:
+    raw = flow.model_dump(exclude_none=True) if hasattr(flow, "model_dump") else dict(flow)
+    drop = {
+        "conversation_flow_id",
+        "version",
+        "last_modification_timestamp",
+        "is_published",
+    }
+    payload = {k: v for k, v in raw.items() if k not in drop and v is not None}
+    # SDK retrieve uses api_model_choice; create expects model_choice.
+    if "model_choice" not in payload and "api_model_choice" in payload:
+        payload["model_choice"] = payload.pop("api_model_choice")
+    else:
+        payload.pop("api_model_choice", None)
+    if "nodes" not in payload or "model_choice" not in payload or "start_speaker" not in payload:
+        raise RuntimeError("Template conversation flow missing nodes/model_choice/start_speaker")
+    return payload
+
+
+def _clone_conversation_flow_for_org(
+    *,
+    template_flow_id: str,
+    org_name: str,
+    template_company_name: str,
+    greeting: str | None = None,
+) -> str:
+    client = get_retell_client()
+    template_flow = client.conversation_flow.retrieve(template_flow_id)
+    create_kwargs = _flow_to_create_kwargs(template_flow)
+    create_kwargs = _replace_company_name(
+        create_kwargs, template_name=template_company_name, org_name=org_name
+    )
+    if isinstance(create_kwargs.get("nodes"), list):
+        create_kwargs["nodes"] = _apply_greeting_to_nodes(create_kwargs["nodes"], greeting)
+    created = client.conversation_flow.create(**create_kwargs)
+    flow_id = getattr(created, "conversation_flow_id", None)
+    if not flow_id:
+        raise RuntimeError("Retell create conversation flow returned no conversation_flow_id")
+    return str(flow_id)
+
+
+def rebrand_conversation_flow(
+    *,
+    flow_id: str,
+    org_name: str,
+    template_company_name: str,
+    greeting: str | None = None,
+) -> None:
+    """Update an existing flow in place (for already-provisioned tenants)."""
+    client = get_retell_client()
+    current = client.conversation_flow.retrieve(flow_id)
+    payload = _flow_to_create_kwargs(current)
+    payload = _replace_company_name(
+        payload, template_name=template_company_name, org_name=org_name
+    )
+    if isinstance(payload.get("nodes"), list):
+        payload["nodes"] = _apply_greeting_to_nodes(payload["nodes"], greeting)
+    # update API accepts a subset; pass nodes + global_prompt at minimum
+    update_kwargs: dict[str, Any] = {
+        k: payload[k]
+        for k in (
+            "global_prompt",
+            "nodes",
+            "tools",
+            "model_choice",
+            "start_speaker",
+            "start_node_id",
+            "kb_config",
+            "tool_call_strict_mode",
+            "begin_tag_display_position",
+        )
+        if k in payload
+    }
+    client.conversation_flow.update(flow_id, **update_kwargs)
+
+
 def _clone_agent_from_template(
-    *, org_name: str, template_agent_id: str, webhook_url: str
+    *,
+    org_name: str,
+    template_agent_id: str,
+    webhook_url: str,
+    greeting: str | None = None,
 ) -> dict[str, str]:
+    settings = get_settings()
     client = get_retell_client()
     template = client.agent.retrieve(template_agent_id)
     engine = template.response_engine
@@ -144,6 +265,17 @@ def _clone_agent_from_template(
         raise RuntimeError("Template agent has no response_engine")
 
     engine_payload = _scrub_response_engine(engine_payload)
+    if engine_payload.get("type") == "conversation-flow":
+        template_flow_id = str(engine_payload["conversation_flow_id"])
+        template_company = (settings.retell_template_company_name or "Test HVAC").strip()
+        new_flow_id = _clone_conversation_flow_for_org(
+            template_flow_id=template_flow_id,
+            org_name=org_name,
+            template_company_name=template_company,
+            greeting=greeting,
+        )
+        engine_payload = {"type": "conversation-flow", "conversation_flow_id": new_flow_id}
+
     voice_id = getattr(template, "voice_id", None) or "retell-Cimo"
     analysis = _scrub_analysis_fields(getattr(template, "post_call_analysis_data", None))
     create_kwargs: dict[str, Any] = {
@@ -171,6 +303,8 @@ def _clone_agent_from_template(
 
 async def ensure_voice_agent(db: AsyncSession, org: Organization) -> dict[str, Any]:
     """Ensure the org has a VoiceAgent row, cloning from the Retell template when configured."""
+    from app.db.models import BusinessProfile
+
     existing = await db.scalar(
         select(VoiceAgent)
         .where(VoiceAgent.organization_id == org.id)
@@ -190,6 +324,11 @@ async def ensure_voice_agent(db: AsyncSession, org: Organization) -> dict[str, A
     template_id = (settings.retell_template_agent_id or "").strip()
     webhook = f"{settings.public_api_url.rstrip('/')}/api/v1/webhooks/retell"
 
+    profile = await db.scalar(
+        select(BusinessProfile).where(BusinessProfile.organization_id == org.id)
+    )
+    greeting = (profile.greeting if profile else None) or f"Thanks for calling {org.name}."
+
     provider_agent_id: str | None = None
     provider_flow_id: str | None = None
     message = "Draft voice agent created (Retell not configured or template missing)"
@@ -200,6 +339,7 @@ async def ensure_voice_agent(db: AsyncSession, org: Organization) -> dict[str, A
                 org_name=org.name,
                 template_agent_id=template_id,
                 webhook_url=webhook,
+                greeting=greeting,
             )
             provider_agent_id = cloned["provider_agent_id"]
             provider_flow_id = cloned.get("provider_flow_id") or None
