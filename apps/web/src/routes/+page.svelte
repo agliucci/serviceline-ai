@@ -36,6 +36,14 @@
       <div class="anim-rise-3 mt-8 flex flex-wrap gap-3">
         <a href="#live-call" class="btn btn-primary">See it answer a call</a>
         <a href="/signup" class="btn btn-secondary">Get started</a>
+        {#if branding.bookingUrl}
+          <a
+            href={branding.bookingUrl}
+            class="btn btn-secondary"
+            target="_blank"
+            rel="noopener noreferrer">Book a walkthrough</a
+          >
+        {/if}
       </div>
       <p class="anim-rise-3 mt-5 text-sm text-[var(--text-muted)]">
         Built for HVAC service teams · Human handoff included · Setup guided from start to finish

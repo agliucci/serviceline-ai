@@ -55,6 +55,14 @@
         <a href="/signin" class="rounded-full px-3 py-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
           >Sign In</a
         >
+        {#if branding.bookingUrl}
+          <a
+            href={branding.bookingUrl}
+            class="rounded-full px-3 py-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
+            target="_blank"
+            rel="noopener noreferrer">Book a walkthrough</a
+          >
+        {/if}
         <a href="/signup" class="btn btn-primary !px-4 !py-2 text-sm">Get started</a>
       </div>
 
@@ -99,6 +107,18 @@
             document.body.style.overflow = '';
           }}>Sign In</a
         >
+        {#if branding.bookingUrl}
+          <a
+            href={branding.bookingUrl}
+            class="rounded-lg px-3 py-3 text-[var(--text-muted)]"
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={() => {
+              open = false;
+              document.body.style.overflow = '';
+            }}>Book a walkthrough</a
+          >
+        {/if}
         <a
           href="/signup"
           class="btn btn-primary mt-2 w-full"

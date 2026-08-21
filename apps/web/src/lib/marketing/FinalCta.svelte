@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { branding } from '$lib/branding';
   import { observeReveal } from './reveal';
   import StatusBadge from './StatusBadge.svelte';
 </script>
@@ -17,7 +18,16 @@
         <p class="mkt-lead mt-5">Give them an answer—even when the whole team is already on the job.</p>
         <div class="mt-8 flex flex-wrap gap-3">
           <a href="/signup" class="btn btn-warm">Get started</a>
-          <a href="/product" class="btn btn-secondary">Explore the product</a>
+          {#if branding.bookingUrl}
+            <a
+              href={branding.bookingUrl}
+              class="btn btn-secondary"
+              target="_blank"
+              rel="noopener noreferrer">Book a walkthrough</a
+            >
+          {:else}
+            <a href="/product" class="btn btn-secondary">Explore the product</a>
+          {/if}
         </div>
       </div>
       <div class="relative border-l border-white/10 pl-6">
