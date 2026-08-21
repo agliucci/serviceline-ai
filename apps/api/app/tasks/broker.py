@@ -112,6 +112,12 @@ def drain_outbox() -> None:
     asyncio.run(_drain_outbox_once())
 
 
+@dramatiq.actor(periodic="* * * * *")
+def drain_outbox_periodic() -> None:
+    """Safety net — outbox drain is normally event-triggered."""
+    asyncio.run(_drain_outbox_once())
+
+
 @dramatiq.actor(max_retries=8)
 def process_webhook_event(event_id: str) -> None:
     return None
