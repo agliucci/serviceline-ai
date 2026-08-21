@@ -42,6 +42,6 @@
       Implementation notes for engineers (row-level security, encryption key rotation, webhook idempotency) live in
       product documentation—not in the marketing hero.
     </p>
-    <a href="/signup" class="btn btn-primary mt-8">Book a demo</a>
+    <a href="/signup" class="btn btn-primary mt-8">Get started</a>
   </div>
 </section>

@@ -10,6 +10,8 @@
     blurb: string;
     state: 'connected' | 'ready' | 'setup';
     detail: string;
+    externalHref?: string;
+    externalLabel?: string;
   };
 
   const cards = $derived.by((): Card[] => {
@@ -26,22 +28,33 @@
         blurb: 'Creates clients and requests after bookings.',
         state: s?.jobber?.connected ? 'connected' : s?.jobber?.configured ? 'ready' : 'setup',
         detail: s?.jobber?.connected
-          ? `Connected${s.jobber.account_name ? ` · ${s.jobber.account_name}` : ''}`
+          ? s.jobber.account_name
+            ? `Connected as “${s.jobber.account_name}”`
+            : 'Connected'
           : s?.jobber?.configured
             ? 'Ready to connect'
-            : 'Needs setup by ServiceLine'
+            : 'Needs setup by ServiceLine',
+        externalHref: s?.jobber?.connected ? 'https://secure.getjobber.com/' : undefined,
+        externalLabel: s?.jobber?.connected ? 'Open Jobber' : undefined
       },
       {
         name: 'Calendar',
         blurb: 'Holds and confirms appointment times.',
-        state: s?.calcom?.configured ? 'connected' : 'setup',
-        detail: s?.calcom?.configured ? 'Connected' : 'Needs setup by ServiceLine'
+        // Platform Cal.com key ≠ your own Cal.com account. Only claim "connected" when booking is enabled.
+        state: s?.calcom?.booking_enabled ? 'connected' : s?.calcom?.configured ? 'ready' : 'setup',
+        detail: s?.calcom?.booking_enabled
+          ? 'Booking calendar is active'
+          : s?.calcom?.configured
+            ? 'Calendar API ready — event type still needs attaching'
+            : 'Not connected yet'
       },
       {
         name: 'Billing',
         blurb: 'Subscription and invoices via Stripe.',
         state: s?.stripe?.configured ? 'connected' : 'setup',
-        detail: s?.stripe?.configured ? 'Connected' : 'Needs setup by ServiceLine'
+        detail: s?.stripe?.configured ? 'Connected' : 'Needs setup by ServiceLine',
+        externalHref: s?.stripe?.configured ? '/app/billing' : undefined,
+        externalLabel: s?.stripe?.configured ? 'Manage billing' : undefined
       },
       {
         name: 'Text messages',
@@ -53,7 +66,7 @@
         name: 'Email',
         blurb: 'Appointment confirmation emails to callers.',
         state: s?.resend?.configured ? 'connected' : 'setup',
-        detail: s?.resend?.configured ? 'Connected' : 'Using demo inbox until Resend is added'
+        detail: s?.resend?.configured ? 'Connected' : 'Not enabled yet'
       }
     ];
   });
@@ -63,7 +76,7 @@
 
 <h1 class="text-2xl font-bold tracking-tight">Integrations</h1>
 <p class="mt-1 text-sm text-slate-600">
-  Tools connected to your receptionist. We never buy a phone number without your OK.
+  Tools connected to your receptionist.
 </p>
 
 {#if data.loadError}
@@ -102,25 +115,39 @@
       </div>
       <p class="mt-3 text-sm text-slate-700">{card.detail}</p>
 
-      {#if card.name === 'Voice AI' && status?.retell?.configured}
-        <form method="post" action="?/testRetell" class="mt-4" use:enhance>
-          <button class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800" type="submit"
-            >Test connection</button
+      <div class="mt-4 flex flex-wrap gap-2">
+        {#if card.externalHref && card.externalLabel}
+          <a
+            class="inline-flex rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800 hover:bg-slate-50"
+            href={card.externalHref}
+            target={card.externalHref.startsWith('http') ? '_blank' : undefined}
+            rel={card.externalHref.startsWith('http') ? 'noopener noreferrer' : undefined}
           >
-        </form>
-        {#if form?.retellTest}
-          <p class="mt-2 text-sm {form.retellTest.ok ? 'text-teal-800' : 'text-amber-800'}">
-            {form.retellTest.message}
-          </p>
+            {card.externalLabel}
+          </a>
         {/if}
-      {/if}
 
-      {#if card.name === 'Jobber' && status?.jobber?.configured && !status?.jobber?.connected}
-        <form method="post" action="?/connectJobber" class="mt-4">
-          <button class="rounded-lg bg-teal-800 px-3 py-1.5 text-sm text-white" type="submit"
-            >Connect Jobber</button
-          >
-        </form>
+        {#if card.name === 'Voice AI' && status?.retell?.configured}
+          <form method="post" action="?/testRetell" use:enhance>
+            <button class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800" type="submit"
+              >Check connection</button
+            >
+          </form>
+        {/if}
+
+        {#if card.name === 'Jobber' && status?.jobber?.configured && !status?.jobber?.connected}
+          <form method="post" action="?/connectJobber">
+            <button class="rounded-lg bg-teal-800 px-3 py-1.5 text-sm text-white" type="submit"
+              >Connect Jobber</button
+            >
+          </form>
+        {/if}
+      </div>
+
+      {#if card.name === 'Voice AI' && form?.retellTest}
+        <p class="mt-2 text-sm {form.retellTest.ok ? 'text-teal-800' : 'text-amber-800'}">
+          {form.retellTest.message}
+        </p>
       {/if}
     </article>
   {/each}

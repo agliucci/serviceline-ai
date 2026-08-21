@@ -9,7 +9,7 @@
 
 <section class="mkt-container max-w-lg py-16 md:py-24">
   <p class="mkt-eyebrow">Get started</p>
-  <h1 class="mt-4 text-4xl font-semibold tracking-tight">Book a demo workspace</h1>
+  <h1 class="mt-4 text-4xl font-semibold tracking-tight">Create your account</h1>
   <p class="mt-3 text-[var(--text-muted)]">Create an account to continue onboarding. We’ll email a verification link.</p>
 
   {#if !data.authReady}

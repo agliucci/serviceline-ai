@@ -38,7 +38,7 @@
     </div>
     <div class="flex justify-between gap-4 border-b border-slate-200 py-2">
       <dt class="text-slate-600">Stripe configured</dt>
-      <dd class="font-medium">{billing.configured ? 'Yes' : 'No — add test keys to .env'}</dd>
+      <dd class="font-medium">{billing.configured ? 'Yes' : 'No — billing is not configured yet'}</dd>
     </div>
     <div class="flex justify-between gap-4 border-b border-slate-200 py-2">
       <dt class="text-slate-600">Period end</dt>

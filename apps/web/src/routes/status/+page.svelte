@@ -13,7 +13,7 @@
       >.
     {:else}
       Questions about availability? <a class="text-[var(--blue)] underline-offset-2 hover:underline" href="/signup"
-        >Book a demo</a
+        >Get started</a
       >.
     {/if}
   </p>

@@ -65,11 +65,18 @@ async def integration_status(
             "configured": retell_configured(),
             "allow_number_purchase": settings.retell_allow_number_purchase,
         },
-        "calcom": {"configured": bool((settings.calcom_api_key or "").strip())},
+        "calcom": {
+            "configured": bool((settings.calcom_api_key or "").strip()),
+            "booking_enabled": bool(
+                (settings.calcom_api_key or "").strip()
+                and (settings.calcom_default_event_type_id or "").strip()
+            ),
+        },
         "jobber": {
             "configured": jobber_keys,
             "connected": jobber_connected,
             "account_name": jobber_account,
+            "dashboard_url": "https://secure.getjobber.com/",
         },
         "stripe": {
             "configured": bool(
