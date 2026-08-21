@@ -480,7 +480,16 @@ async def save_lead(
     db.add(lead)
     call.contact_id = contact.id
     call.lead_id = lead.id
+    from app.services.jobber_sync import enqueue_jobber_lead_sync
+
+    enqueue_jobber_lead_sync(db, organization_id=call.organization_id, lead_id=lead.id)
     await db.commit()
+    try:
+        from app.tasks.broker import drain_outbox
+
+        drain_outbox.send()
+    except Exception:
+        pass
     return _tool_result(
         "confirmed",
         lead_id=str(lead.id),

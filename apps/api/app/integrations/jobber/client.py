@@ -268,33 +268,33 @@ class JobberClient:
         property_id: str | None,
         title: str,
         instructions: str,
-        start_at: datetime,
-        end_at: datetime,
-        time_zone: str,
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+        time_zone: str = "America/New_York",
     ) -> dict[str, Any]:
         from zoneinfo import ZoneInfo
 
-        tz = ZoneInfo(time_zone)
-        start_local = start_at.astimezone(tz)
-        end_local = end_at.astimezone(tz)
+        assessment: dict[str, Any] = {"instructions": instructions}
+        if start_at is not None and end_at is not None:
+            tz = ZoneInfo(time_zone)
+            start_local = start_at.astimezone(tz)
+            end_local = end_at.astimezone(tz)
+            assessment["schedule"] = {
+                "startAt": {
+                    "date": start_local.date().isoformat(),
+                    "time": start_local.strftime("%H:%M:%S"),
+                    "timezone": time_zone,
+                },
+                "endAt": {
+                    "date": end_local.date().isoformat(),
+                    "time": end_local.strftime("%H:%M:%S"),
+                    "timezone": time_zone,
+                },
+            }
         input_body: dict[str, Any] = {
             "clientId": client_id,
             "title": title,
-            "assessment": {
-                "instructions": instructions,
-                "schedule": {
-                    "startAt": {
-                        "date": start_local.date().isoformat(),
-                        "time": start_local.strftime("%H:%M:%S"),
-                        "timezone": time_zone,
-                    },
-                    "endAt": {
-                        "date": end_local.date().isoformat(),
-                        "time": end_local.strftime("%H:%M:%S"),
-                        "timezone": time_zone,
-                    },
-                },
-            },
+            "assessment": assessment,
         }
         if property_id:
             input_body["propertyId"] = property_id

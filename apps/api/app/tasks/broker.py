@@ -54,6 +54,16 @@ async def _drain_outbox_once(limit: int = 25) -> int:
                 if row.topic == "jobber.sync_appointment":
                     appointment_id = UUID(str(row.payload["appointment_id"]))
                     await sync_confirmed_appointment(session, appointment_id)
+                elif row.topic == "jobber.sync_lead":
+                    from app.services.jobber_sync import sync_lead_to_jobber
+
+                    lead_id = UUID(str(row.payload["lead_id"]))
+                    result = await sync_lead_to_jobber(session, lead_id)
+                    if result.get("status") == "skipped":
+                        row.status = "done"
+                        row.last_error = str(result.get("reason") or "skipped")[:500]
+                        processed += 1
+                        continue
                 elif row.topic == "notification.appointment_confirmation":
                     from app.services.notifications import send_appointment_confirmation
 
