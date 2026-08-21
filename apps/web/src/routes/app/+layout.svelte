@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/stores';
   import { branding } from '$lib/branding';
   let { children, data } = $props();
   const links = [
@@ -13,6 +14,11 @@
     ['Onboarding', '/app/onboarding'],
     ['Settings', '/app/settings']
   ];
+
+  function isActive(href: string, pathname: string): boolean {
+    if (href === '/app') return pathname === '/app' || pathname === '/app/';
+    return pathname === href || pathname.startsWith(href + '/');
+  }
 </script>
 
 <div class="app-shell">
@@ -33,7 +39,12 @@
       <ul class="mt-5 space-y-1 text-sm">
         {#each links as [label, href]}
           <li>
-            <a class="block rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-50" {href}>{label}</a>
+            <a
+              class="block rounded-lg px-2 py-1.5 {isActive(href, $page.url.pathname)
+                ? 'bg-teal-50 font-semibold text-teal-900'
+                : 'text-slate-700 hover:bg-slate-50'}"
+              {href}>{label}</a
+            >
           </li>
         {/each}
       </ul>
