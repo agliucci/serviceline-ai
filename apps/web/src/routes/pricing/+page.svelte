@@ -23,8 +23,8 @@
 </section>
 
 <section class="border-y border-[var(--border)] py-16 md:py-24">
-  <div class="mkt-container grid gap-12 lg:grid-cols-2 lg:gap-16">
-    <div>
+  <div class="mkt-container grid gap-12 lg:grid-cols-2 lg:gap-16 lg:items-stretch">
+    <div class="flex h-full flex-col">
       <p class="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--blue)]">Base</p>
       <p class="mt-4 font-serif text-5xl font-semibold tracking-tight text-[var(--text)] md:text-6xl">
         $149.99<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
@@ -39,12 +39,12 @@
         <li>Human transfer when callers need a person</li>
         <li>Voice usage billed from finalized call seconds</li>
       </ul>
-      <div class="mt-10">
+      <div class="mt-auto pt-10">
         <a href="/signup" class="btn btn-primary">Get started on Base</a>
       </div>
     </div>
 
-    <div>
+    <div class="flex h-full flex-col">
       <p class="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--blue)]">Pro</p>
       <p class="mt-4 font-serif text-5xl font-semibold tracking-tight text-[var(--text)] md:text-6xl">
         $299.99<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
@@ -58,7 +58,7 @@
         <li>Advanced booking and routing</li>
         <li>Priority support</li>
       </ul>
-      <div class="mt-10">
+      <div class="mt-auto pt-10">
         <a href="/signup" class="btn btn-primary">Get started on Pro</a>
       </div>
     </div>
