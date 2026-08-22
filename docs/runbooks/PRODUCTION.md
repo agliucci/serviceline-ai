@@ -12,13 +12,15 @@
 
 ## Stripe live (configured)
 
-- Base: `$149.99/mo` → `STRIPE_PRICE_BASE_MONTHLY` (`price_1U70UDQpHmQ2mZiOwLq6hKeV`)
-- Pro: `$299.99/mo` → `STRIPE_PRICE_PRO_MONTHLY` (`price_1U7121QpHmQ2mZiOzjQCM9uF`)
+- Base: `$149/mo` → `STRIPE_PRICE_BASE_MONTHLY` (`price_1U70UDQpHmQ2mZiOwLq6hKeV`)
+- Pro: `$299/mo` → `STRIPE_PRICE_PRO_MONTHLY` (`price_1U7121QpHmQ2mZiOzjQCM9uF`)
+- Display is $149 / $299; live Stripe Prices are still $149.99 / $299.99 until new Price IDs are created and env updated
 - Trial: `STRIPE_TRIAL_PERIOD_DAYS=30` on Checkout (first month free)
 - Meter: `billable_voice_seconds`
 - Webhook: `https://api.getserviceline.ai/api/v1/webhooks/stripe`
 - Customer Portal config (live): `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID=bpc_1U714mQpHmQ2mZiOrDoNFn2o` — do not use test-mode `bpc_…` IDs
 - Marketing walkthrough CTA: `PUBLIC_BOOKING_URL=https://cal.com/aliucci` on web
+- Support: `PUBLIC_SUPPORT_EMAIL=alessandro@getserviceline.ai` on web
 - Live secret + publishable keys set on Railway api/worker (not in git)
 
 ## Retell → production (do this when leaving staging)

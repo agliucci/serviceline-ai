@@ -7,7 +7,7 @@
   <title>Pricing · {branding.productName}</title>
   <meta
     name="description"
-    content="First month free. Base $149.99/mo or Pro $299.99/mo for busier HVAC teams."
+    content="First month free. Base $149/mo or Pro $299/mo for busier HVAC teams."
   />
 </svelte:head>
 
@@ -27,7 +27,7 @@
     <div class="flex h-full flex-col">
       <p class="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--blue)]">Base</p>
       <p class="mt-4 font-serif text-5xl font-semibold tracking-tight text-[var(--text)] md:text-6xl">
-        $149.99<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
+        $149<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
       </p>
       <p class="mt-3 text-lg text-[var(--green)]">First month free · card on file</p>
       <p class="mt-4 text-[var(--text-muted)]">For shops that need a reliable AI receptionist on one busy line.</p>
@@ -47,7 +47,7 @@
     <div class="flex h-full flex-col">
       <p class="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--blue)]">Pro</p>
       <p class="mt-4 font-serif text-5xl font-semibold tracking-tight text-[var(--text)] md:text-6xl">
-        $299.99<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
+        $299<span class="text-2xl font-sans font-medium text-[var(--text-muted)]">/mo</span>
       </p>
       <p class="mt-3 text-lg text-[var(--green)]">First month free · card on file</p>
       <p class="mt-4 text-[var(--text-muted)]">For busier teams that need more volume and routing power.</p>

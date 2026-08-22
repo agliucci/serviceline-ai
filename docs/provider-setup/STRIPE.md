@@ -4,8 +4,8 @@ API version `2025-10-29.clover`. Use **Billing Meters**, not deprecated usage re
 
 ## Dashboard setup (test mode)
 
-1. Create Product **ServiceLine AI Base** with a monthly Price → `STRIPE_PRICE_BASE_MONTHLY` (e.g. $149.99).
-2. Create Product **ServiceLine AI Pro** with a monthly Price → `STRIPE_PRICE_PRO_MONTHLY` (e.g. $299.99).
+1. Create Product **ServiceLine AI Base** with a monthly Price → `STRIPE_PRICE_BASE_MONTHLY` (e.g. $149).
+2. Create Product **ServiceLine AI Pro** with a monthly Price → `STRIPE_PRICE_PRO_MONTHLY` (e.g. $299).
 3. (Optional later) Create a Billing Meter with `event_name` = `STRIPE_METER_EVENT_NAME` (`billable_voice_seconds`).
 4. Developers → API keys → `STRIPE_SECRET_KEY` (`sk_test_…`) and `STRIPE_PUBLISHABLE_KEY` (`pk_test_…`).
 5. Customer Portal settings → enable cancel/update payment / plan switching → optional Configuration ID → `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID`.

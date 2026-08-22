@@ -238,7 +238,7 @@
       </form>
     {:else}
       <div class="mt-6 grid gap-3 sm:grid-cols-2">
-        {#each [['base', 'Base', '$149.99/mo'], ['pro', 'Pro', '$299.99/mo']] as [id, label, price]}
+        {#each [['base', 'Base', '$149/mo'], ['pro', 'Pro', '$299/mo']] as [id, label, price]}
           <label
             class="cursor-pointer rounded-xl border p-4 {selectedPlan === id
               ? 'border-[var(--blue)] bg-[rgba(76,167,255,0.12)]'
@@ -355,7 +355,7 @@
       {:else if stepId === 'plan'}
         <p class="text-sm text-[var(--text-muted)]">Choose your plan. You’ll add a card and start the free trial on the next step.</p>
         <div class="mt-4 space-y-3">
-          {#each [['base', 'Base — $149.99/mo'], ['pro', 'Pro — $299.99/mo']] as [id, label]}
+          {#each [['base', 'Base — $149/mo'], ['pro', 'Pro — $299/mo']] as [id, label]}
             <label class="flex items-center gap-2 rounded-xl border border-[var(--border)] p-3 text-sm">
               <input type="radio" name="planned_plan" value={id} checked={(saved.planned_plan ?? 'base') === id} />
               {label}

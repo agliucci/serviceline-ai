@@ -72,12 +72,12 @@ async def billing_status(
             "base": {
                 "available": bool((settings.stripe_price_base_monthly or "").strip()),
                 "label": "Base",
-                "amount_display": "$149.99",
+                "amount_display": "$149",
             },
             "pro": {
                 "available": bool((settings.stripe_price_pro_monthly or "").strip()),
                 "label": "Pro",
-                "amount_display": "$299.99",
+                "amount_display": "$299",
             },
         },
     }
