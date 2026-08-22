@@ -25,11 +25,18 @@
       <a class="hover:text-[var(--text)]" href="/status">Status</a>
       <a class="hover:text-[var(--text)]" href="/terms">Terms</a>
       <a class="hover:text-[var(--text)]" href="/privacy">Privacy</a>
-      {#if branding.supportEmail}
-        <a class="hover:text-[var(--text)]" href="mailto:{branding.supportEmail}">Support</a>
-      {:else}
-        <a class="hover:text-[var(--text)]" href="/signup">Get started</a>
+      {#if branding.bookingUrl}
+        <a
+          class="hover:text-[var(--text)]"
+          href={branding.bookingUrl}
+          target="_blank"
+          rel="noopener noreferrer">Book a walkthrough</a
+        >
       {/if}
+      {#if branding.supportEmail}
+        <a class="hover:text-[var(--text)]" href="mailto:{branding.supportEmail}">Email us</a>
+      {/if}
+      <a class="hover:text-[var(--text)]" href="/signup">Get started</a>
     </div>
   </div>
   <div class="mkt-container-wide mt-10 border-t border-[var(--border)] pt-6 text-xs">
