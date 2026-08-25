@@ -21,6 +21,7 @@
 - Customer Portal config (live): `STRIPE_CUSTOMER_PORTAL_CONFIGURATION_ID=bpc_1U714mQpHmQ2mZiOrDoNFn2o` — do not use test-mode `bpc_…` IDs
 - Marketing walkthrough CTA: `PUBLIC_BOOKING_URL=https://cal.com/aliucci` on web
 - Support: `PUBLIC_SUPPORT_EMAIL=alessandro@getserviceline.ai` on web
+- Analytics: `PUBLIC_GA_MEASUREMENT_ID=G-CSQRR8E9MN` on web
 - Live secret + publishable keys set on Railway api/worker (not in git)
 
 ## Retell → production (do this when leaving staging)
