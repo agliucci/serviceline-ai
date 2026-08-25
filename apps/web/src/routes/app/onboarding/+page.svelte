@@ -10,6 +10,7 @@
     type AnswerMode,
     type PhoneProvider
   } from '$lib/forwardingInstructions';
+  import { markStripeCheckoutReturn, trackStripeSignUpOnce } from '$lib/analytics';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -22,6 +23,20 @@
   const wizardState = $derived((onboarding?.state ?? {}) as Record<string, Record<string, unknown>>);
   const stepMeta = $derived(steps.find((s: { number: number }) => s.number === currentStep));
   const stepId = $derived(stepMeta?.id ?? 'business');
+
+  $effect(() => {
+    if (data.checkoutSuccess) {
+      markStripeCheckoutReturn(data.checkoutSessionId);
+    }
+    const orgId = onboarding?.organization_id as string | undefined;
+    if (!orgId) return;
+    trackStripeSignUpOnce({
+      organizationId: orgId,
+      billingReady: Boolean(onboarding?.billing_ready),
+      plan: onboarding?.planned_plan,
+      sessionId: data.checkoutSessionId
+    });
+  });
 
   /** Merge legacy step blobs into the condensed steps for returning users. */
   const saved = $derived.by(() => {

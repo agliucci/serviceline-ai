@@ -1,9 +1,37 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
   import type { ActionData, PageData } from './$types';
+  import { markStripeCheckoutReturn, trackStripeSignUpOnce } from '$lib/analytics';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   const billing = $derived(data.billing);
+
+  $effect(() => {
+    if (data.checkoutSuccess) {
+      markStripeCheckoutReturn(data.checkoutSessionId);
+    }
+    const orgId = billing?.organization_id as string | undefined;
+    if (!orgId) return;
+    const status = String(billing?.status || '');
+    const billingReady = status === 'trialing' || status === 'active';
+    trackStripeSignUpOnce({
+      organizationId: orgId,
+      billingReady,
+      plan: null,
+      sessionId: data.checkoutSessionId
+    });
+  });
+
+  $effect(() => {
+    if (!data.checkoutSuccess) return;
+    const status = String(billing?.status || '');
+    if (status === 'trialing' || status === 'active') return;
+    const id = setInterval(() => {
+      void invalidateAll();
+    }, 3000);
+    return () => clearInterval(id);
+  });
 </script>
 
 <svelte:head><title>Billing · ServiceLine AI</title></svelte:head>

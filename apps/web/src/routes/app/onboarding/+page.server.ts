@@ -4,22 +4,28 @@ import { apiFetch } from '$lib/api.server';
 
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const layout = await parent();
+  const checkout = url.searchParams.get('checkout');
+  const checkoutSessionId = url.searchParams.get('session_id');
+  const checkoutMeta = {
+    checkoutSuccess: checkout === 'success',
+    checkoutSessionId: checkoutSessionId || null
+  };
   if (!locals.session?.access_token) {
-    return { ...layout, onboarding: null };
+    return { ...layout, onboarding: null, ...checkoutMeta };
   }
   const res = await apiFetch('/api/v1/onboarding', locals.session.access_token);
   if (!res.ok) {
     return {
       ...layout,
       onboarding: null,
-      loadError: `Failed to load onboarding (${res.status})`
+      loadError: `Failed to load onboarding (${res.status})`,
+      ...checkoutMeta
     };
   }
   const onboarding = await res.json();
   if (onboarding.onboarding_completed) {
     throw redirect(303, '/app');
   }
-  const checkout = url.searchParams.get('checkout');
   let flash: { ok: boolean; message: string } | null = null;
   if (checkout === 'success') {
     flash = {
@@ -29,7 +35,13 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   } else if (checkout === 'cancel') {
     flash = { ok: false, message: 'Checkout canceled. Start your trial to continue setup.' };
   }
-  return { ...layout, onboarding, loadError: null, flash };
+  return {
+    ...layout,
+    onboarding,
+    loadError: null,
+    flash,
+    ...checkoutMeta
+  };
 };
 
 export const actions: Actions = {

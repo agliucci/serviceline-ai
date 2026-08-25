@@ -98,10 +98,12 @@ async def start_checkout(
     plan = (body.plan if body else "base") or "base"
     return_context = (body.return_context if body else "billing") or "billing"
     if return_context == "onboarding":
-        success_url = f"{web}/app/onboarding?checkout=success"
+        success_url = (
+            f"{web}/app/onboarding?checkout=success&session_id={{CHECKOUT_SESSION_ID}}"
+        )
         cancel_url = f"{web}/app/onboarding?checkout=cancel"
     else:
-        success_url = f"{web}/app/billing?checkout=success"
+        success_url = f"{web}/app/billing?checkout=success&session_id={{CHECKOUT_SESSION_ID}}"
         cancel_url = f"{web}/app/billing?checkout=cancel"
     try:
         session = stripe_client.create_checkout_session(

@@ -3,25 +3,36 @@ import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api.server';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
+  const checkout = url.searchParams.get('checkout');
+  const checkoutSessionId = url.searchParams.get('session_id');
+  const checkoutMeta = {
+    checkoutSuccess: checkout === 'success',
+    checkoutSessionId: checkoutSessionId || null
+  };
   if (!locals.session?.access_token) {
-    return { billing: null, loadError: 'Sign in required', flash: null };
+    return { billing: null, loadError: 'Sign in required', flash: null, ...checkoutMeta };
   }
   const res = await apiFetch('/api/v1/billing/status', locals.session.access_token);
   if (!res.ok) {
     return {
       billing: null,
       loadError: `Could not load billing (${res.status})`,
-      flash: null
+      flash: null,
+      ...checkoutMeta
     };
   }
-  const checkout = url.searchParams.get('checkout');
   let flash: { ok: boolean; message: string } | null = null;
   if (checkout === 'success') {
     flash = { ok: true, message: 'Checkout completed. Status updates when Stripe webhooks arrive.' };
   } else if (checkout === 'cancel') {
     flash = { ok: false, message: 'Checkout canceled.' };
   }
-  return { billing: await res.json(), loadError: null, flash };
+  return {
+    billing: await res.json(),
+    loadError: null,
+    flash,
+    ...checkoutMeta
+  };
 };
 
 export const actions: Actions = {
