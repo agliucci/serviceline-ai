@@ -31,8 +31,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   // SvelteKit bootstraps with a small inline script. Blocking it leaves a static page.
   const scriptSrc = dev
-    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-    : "script-src 'self' 'unsafe-inline'";
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com"
+    : "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com";
   const connectSrc = dev
     ? [
         "connect-src 'self'",
@@ -41,15 +41,29 @@ export const handle: Handle = async ({ event, resolve }) => {
         'wss://*.lhr.life',
         'http://localhost:*',
         'ws://localhost:*',
-        'wss://localhost:*'
+        'wss://localhost:*',
+        'https://www.googletagmanager.com',
+        'https://www.google-analytics.com',
+        'https://*.google-analytics.com',
+        'https://analytics.google.com',
+        'https://*.analytics.google.com'
       ].join(' ')
-    : "connect-src 'self' https://*.supabase.co https://*.retellai.com";
+    : [
+        "connect-src 'self'",
+        'https://*.supabase.co',
+        'https://*.retellai.com',
+        'https://www.googletagmanager.com',
+        'https://www.google-analytics.com',
+        'https://*.google-analytics.com',
+        'https://analytics.google.com',
+        'https://*.analytics.google.com'
+      ].join(' ');
 
   response.headers.set(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       scriptSrc,
