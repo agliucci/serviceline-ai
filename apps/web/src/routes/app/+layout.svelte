@@ -86,6 +86,14 @@
             </li>
           {/each}
         </ul>
+        <div class="mt-6 border-t border-[var(--border)] pt-4">
+          {#if data.userEmail}
+            <p class="mb-2 truncate px-2 text-xs text-[var(--text-muted)]">{data.userEmail}</p>
+          {/if}
+          <a class="block rounded-lg px-2 py-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text)]" href="/signout"
+            >Log out</a
+          >
+        </div>
       </nav>
       <section class="min-w-0">{@render children()}</section>
     </div>
