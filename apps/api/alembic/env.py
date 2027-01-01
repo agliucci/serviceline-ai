@@ -10,9 +10,10 @@ from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
-# Monorepo root .env (apps/api/alembic/env.py → ../../..)
-_repo_root = Path(__file__).resolve().parents[3]
-load_dotenv(_repo_root / ".env", override=False)
+# Monorepo root .env (apps/api/alembic/env.py → ../../..). The container has no repo root.
+_parents = Path(__file__).resolve().parents
+if len(_parents) > 3:
+    load_dotenv(_parents[3] / ".env", override=False)
 
 config = context.config
 if config.config_file_name is not None:
