@@ -11,7 +11,8 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-SQL_PATH = Path(__file__).resolve().parents[4] / "supabase" / "migrations" / "20260818000000_init.sql"
+# A copy of supabase/migrations lives here because the Docker build only sees apps/api.
+SQL_PATH = Path(__file__).resolve().parents[1] / "sql" / "20260818000000_init.sql"
 
 
 def upgrade() -> None:

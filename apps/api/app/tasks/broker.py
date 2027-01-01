@@ -9,15 +9,17 @@ from uuid import UUID
 
 import dramatiq
 from dramatiq.brokers.redis import RedisBroker
-from periodiq import PeriodiqMiddleware
+from periodiq import PeriodiqMiddleware, cron
 from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.db import session as db_session
 
 settings = get_settings()
 broker = RedisBroker(url=settings.redis_url)
 broker.add_middleware(PeriodiqMiddleware())
 dramatiq.set_broker(broker)
+db_session.pooled = False
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +124,7 @@ def drain_outbox() -> None:
     asyncio.run(_drain_outbox_once())
 
 
-@dramatiq.actor(periodic="* * * * *")
+@dramatiq.actor(periodic=cron("* * * * *"))
 def drain_outbox_periodic() -> None:
     """Safety net — outbox drain is normally event-triggered."""
     asyncio.run(_drain_outbox_once())

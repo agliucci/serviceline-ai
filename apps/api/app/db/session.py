@@ -5,23 +5,27 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
 _engine = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+# The worker turns this off: it runs each task in a new event loop, and a pooled
+# asyncpg connection cannot move between loops.
+pooled = True
 
 
 def get_engine():
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = create_async_engine(
-            settings.database_url,
-            pool_pre_ping=True,
-            pool_size=10,
-            max_overflow=20,
+        options = (
+            {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20}
+            if pooled
+            else {"poolclass": NullPool}
         )
+        _engine = create_async_engine(settings.database_url, **options)
     return _engine
 
 
